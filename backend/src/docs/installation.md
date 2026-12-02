@@ -299,3 +299,35 @@ Les tests d'intégration du catalogue utilisent le runner natif de Node.js et si
 ```bash
 node --test src/tests/catalog.test.js
 ```
+
+## 12. Commentaires des favoris
+
+Chaque favori peut avoir un seul commentaire privé, stocké dans `Favorite.comment`.
+Aucune migration supplémentaire n'est nécessaire.
+
+Toutes les opérations nécessitent un access token dans `Authorization: Bearer <token>`.
+L'identifiant dans l'URL est celui du favori, pas celui du média TMDB.
+
+| Méthode | URL | Résultat |
+|---|---|---|
+| GET | `/me/favorites/:id/comment` | `200` avec `{ "comment": "..." }` |
+| POST | `/me/favorites/:id/comment` | `201` avec le commentaire créé ; `409` s'il existe déjà |
+| PUT | `/me/favorites/:id/comment` | `200` avec le commentaire modifié |
+| DELETE | `/me/favorites/:id/comment` | `204` sans corps ; conserve le favori et sa note |
+
+POST et PUT attendent `{ "comment": "Un excellent film." }`.
+Le texte doit être non vide après suppression des espaces aux extrémités, sinon la réponse est `400`.
+PUT ne crée pas implicitement de commentaire.
+Un commentaire absent renvoie `404` pour GET, PUT et DELETE.
+Un favori inexistant ou appartenant à un autre utilisateur renvoie toujours `404` avec un corps valide.
+Sans token valide, la réponse est `401`. Une erreur de base de données renvoie `500`.
+
+Les routes sont définies dans `src/routes/comment.js`, le REST est géré dans
+`src/controllers/comment.controller.js` et les accès Prisma dans `src/services/comment.service.js`.
+Le contrat détaillé figure dans `openapi.yaml`.
+
+Les tests utilisent une base SQLite en mémoire, sans modifier la base de développement :
+
+```bash
+npm test -- src/tests/comment.test.js
+```
