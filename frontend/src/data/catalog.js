@@ -65,6 +65,18 @@ export async function getCatalog() {
   return [...normalizeList(data.movies, 'movie'), ...normalizeList(data.series, 'series')]
 }
 
+export async function getCatalogPage(isSeries, page, query) {
+  const path = isSeries ? '/series' : '/films'
+  const type = isSeries ? 'series' : 'movie'
+  const params = new URLSearchParams({ page: String(page), q: query })
+  const data = await request(`${path}?${params}`)
+
+  return {
+    items: normalizeList(data, type),
+    totalPages: Math.min(data.total_pages ?? 1, 500),
+  }
+}
+
 export async function getMedia(id, isSeries = false) {
   const type = isSeries ? 'series' : 'movie'
   const path = isSeries ? '/series' : '/films'

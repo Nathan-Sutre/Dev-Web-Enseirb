@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import CatalogFilters from './CatalogFilters.vue'
-import { getCatalog, getMovies, getSeries } from '../data/catalog'
+import { getCatalog, getMovies, getSeries, getCatalogPage } from '../data/catalog'
 import { useFavoritesStore } from '../stores/favorites'
 
 const props = defineProps({
@@ -27,15 +27,32 @@ const filmQuery = computed(() => isFilmCatalog.value ? search.value.trim() : '')
 const isSerieCatalog = computed(() => !props.mixed && props.isSeries)
 const SerieQuery = computed(() => isSerieCatalog.value ? search.value.trim() : '')
 
-watch(() => [props.mixed, props.isSeries, filmQuery.value, SerieQuery.value], async (_, __, onCleanup) => {
+// pagination
+const page = ref(1)
+const totalPages = ref(1)
+watch([filmQuery, SerieQuery, () => props.isSeries], () => {
+  page.value = 1
+})
+
+watch(() => [props.mixed, props.isSeries, filmQuery.value, SerieQuery.value, page.value], async (_, __, onCleanup) => {
   let active = true
   onCleanup(() => { active = false })
   loading.value = true
   error.value = ''
   media.value = []
   try {
-    const items = await (props.mixed ? getCatalog() : props.isSeries ? getSeries(1, SerieQuery.value) : getMovies(1, filmQuery.value)) // renvoie la 1ère page des résultats correspondants
-    if (active) media.value = items
+    if (props.mixed) {
+      const items = await getCatalog()
+      if (active) media.value = items
+    } else {
+      const query = props.isSeries ? SerieQuery.value : filmQuery.value
+      const result = await getCatalogPage(props.isSeries, page.value, query)
+
+      if (active) {
+        media.value = result.items
+        totalPages.value = result.totalPages
+      }
+    }
   } catch (cause) {
     if (active) error.value = cause.message
   } finally {
@@ -130,6 +147,17 @@ function resetFilters() {
         <button class="secondary-button" @click="resetFilters">Réinitialiser les filtres</button>
       </template>
     </div>
+    <nav v-if="!mixed && !error && totalPages > 1" aria-label="Pagination">
+      <button type="button" :disabled="loading || page <= 1" @click="page--">
+        Précédent
+      </button>
+
+      <span>Page {{ page }} sur {{ totalPages }}</span>
+
+      <button type="button" :disabled="loading || page >= totalPages" @click="page++">
+        Suivant
+      </button>
+    </nav>
   </section>
 </template>
 
