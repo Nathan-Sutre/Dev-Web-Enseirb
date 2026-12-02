@@ -1,8 +1,17 @@
 
 import express from 'express';
-import { register, login } from '../controllers/auth.controller.js';
+import { register, login, refresh } from '../controllers/auth.controller.js';
+import { authenticate } from '../middlewares/auth.middleware.js';
 
 const router = express.Router();
+
+// Route de test protégée
+router.get('/me', authenticate, (req, res) => {
+    res.status(200).json({
+        message: 'Authentification réussie',
+        userId: req.userId,
+    });
+});
 
 // POST /auth/register
 router.post('/register', register);
@@ -11,19 +20,6 @@ router.post('/register', register);
 router.post('/login', login);
 
 // POST /auth/refresh
-router.post('/refresh', (req, res) => {
-    const refreshToken = req.headers['x-refresh-token'];
-
-    if (!refreshToken) {
-        return res.status(401).json({
-            message: "Refresh token manquant"
-        });
-    }
-
-    res.status(200).json({
-        accessToken: "new_test_access_token",
-        refreshToken: "new_test_refresh_token"
-    });
-});
+router.post('/refresh', refresh);
 
 export default router;
