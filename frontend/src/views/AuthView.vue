@@ -1,5 +1,11 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+
+const auth = useAuthStore()
+const router = useRouter()
+const route = useRoute()
 
 const inscription = ref(false)
 const email = ref('')
@@ -10,12 +16,32 @@ function changerMode() {
   inscription.value = !inscription.value
   password.value = ''
   message.value = ''
+  auth.error = ''
 }
 
-function envoyer() {
-  // Le formulaire sera relié à l’API d’authentification plus tard.
-  message.value = 'Mode démonstration : l’authentification n’est pas encore disponible.'
-  password.value = ''
+async function envoyer() {
+  message.value = ''
+
+  try {
+    if (inscription.value) {
+      await auth.register(email.value, password.value)
+
+      message.value = 'Votre compte a bien été créé. Vous pouvez maintenant vous connecter.'
+      inscription.value = false
+      password.value = ''
+    } else {
+      await auth.login(email.value, password.value)
+
+      const destination = route.query.next
+      if (typeof destination === 'string') {
+        await router.push({ name: destination })
+      } else {
+        await router.push({ name: 'profile' })
+      }
+    }
+  } catch (error) {
+    message.value = error.message || 'Une erreur est survenue.'
+  }
 }
 </script>
 
@@ -41,7 +67,10 @@ function envoyer() {
         <input id="password" v-model="password" type="password" name="password" :autocomplete="inscription ? 'new-password' : 'current-password'" :minlength="inscription ? 8 : undefined" :aria-describedby="inscription ? 'password-help' : undefined" placeholder="Votre mot de passe" required>
         <small v-if="inscription" id="password-help">8 caractères minimum.</small>
 
-        <button class="primary-button" type="submit">{{ inscription ? 'Créer mon compte' : 'Se connecter' }} <span aria-hidden="true">→</span></button>
+        <button class="primary-button" type="submit" :disabled="auth.pending">
+          {{ auth.pending ? 'Veuillez patienter...' : inscription ? 'Créer mon compte' : 'Se connecter' }}
+          <span aria-hidden="true">→</span>
+        </button>
         <p v-if="message" class="auth-message" role="status">{{ message }}</p>
       </form>
 
