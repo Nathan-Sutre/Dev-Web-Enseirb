@@ -10,6 +10,7 @@ export const useFavoritesStore = defineStore('favorites', () => {
   const error = ref('')
   const pending = ref(false)
   const loaded = ref(false)
+  const loading = computed(() => pending.value && !loaded.value)
   const account = computed(() => auth.isLoggedIn ? auth.user : null)
 
   const ids = computed(() => records.value.map(({ tmdbId, type }) =>
@@ -99,5 +100,5 @@ export const useFavoritesStore = defineStore('favorites', () => {
     if (user) void runRequest(fetchFavorites)
   }, { immediate: true, flush: 'sync' })
 
-  return { ids, error, pending, has, toggle }
+  return { ids, error, pending, loading, has, toggle }
 })
