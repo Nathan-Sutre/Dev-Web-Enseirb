@@ -147,15 +147,17 @@ function resetFilters() {
         <button class="secondary-button" @click="resetFilters">Réinitialiser les filtres</button>
       </template>
     </div>
-    <nav v-if="!mixed && !error && totalPages > 1" aria-label="Pagination">
-      <button type="button" :disabled="loading || page <= 1" @click="page--">
+    <nav v-if="!mixed && !error && totalPages > 1" class="pagination" aria-label="Pagination">
+      <button class="secondary-button" type="button" :disabled="loading || page <= 1" @click="page--">
+        <span aria-hidden="true">←</span>
         Précédent
       </button>
 
-      <span>Page {{ page }} sur {{ totalPages }}</span>
+      <span class="pagination-page">Page {{ page }} sur {{ totalPages }}</span>
 
-      <button type="button" :disabled="loading || page >= totalPages" @click="page++">
+      <button class="primary-button" type="button" :disabled="loading || page >= totalPages" @click="page++">
         Suivant
+        <span aria-hidden="true">→</span>
       </button>
     </nav>
   </section>
@@ -175,5 +177,48 @@ function resetFilters() {
 
 .poster-button:focus-visible {
   outline-offset: -5px;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 18px);
+  margin-top: 32px;
+}
+
+.pagination button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.pagination button span {
+  margin: 0;
+  font-size: 14px;
+}
+
+.pagination button:not(:disabled):hover {
+  box-shadow: 0 0 0 1px #d8f378;
+}
+
+.pagination button:focus-visible {
+  outline: 2px solid #d8f378;
+  outline-offset: 3px;
+}
+
+.pagination button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pagination-page {
+  color: #d8f378;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 </style>
