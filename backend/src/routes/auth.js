@@ -1,6 +1,6 @@
 
 import express from 'express';
-import { register } from '../controllers/auth.controller.js';
+import { register, login } from '../controllers/auth.controller.js';
 
 const router = express.Router();
 
@@ -8,12 +8,7 @@ const router = express.Router();
 router.post('/register', register);
 
 // POST /auth/login
-router.post('/login', (req, res) => {
-    res.status(200).json({
-        accessToken: "test_access_token",
-        refreshToken: "test_refresh_token"
-    });
-});
+router.post('/login', login);
 
 // POST /auth/refresh
 router.post('/refresh', (req, res) => {
