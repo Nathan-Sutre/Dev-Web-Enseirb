@@ -9,10 +9,11 @@ datasource db {
 }
 
 model User {
-  id           Int        @id @default(autoincrement())
-  email        String     @unique
-  passwordHash String
-  createdAt    String     @default(dbgenerated("CURRENT_TIMESTAMP"))
+  id            Int        @id @default(autoincrement())
+  email         String     @unique
+  passwordHash  String
+  createdAt     String     @default(dbgenerated("CURRENT_TIMESTAMP"))
+  refreshTokens RefreshToken[]
 
   favorites    Favorite[]
 }
@@ -29,4 +30,14 @@ model Favorite {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, tmdbId, type])
+}
+
+model RefreshToken {
+  id        Int @id   @default(autoincrement())
+  tokenHash String    @unique
+  userId    Int
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

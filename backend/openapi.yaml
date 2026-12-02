@@ -264,6 +264,7 @@ paths:
           description: Données invalides
         '409':
           description: Adresse mail déjà utilisée
+
   /auth/login:
     post:
       tags:
@@ -286,6 +287,7 @@ paths:
           description: Requête invalide
         '401':
           description: Identifiants invalides
+
   /auth/refresh:
     post:
       tags:
@@ -307,6 +309,31 @@ paths:
                 $ref: '#/components/schemas/TokenResponse'
         '401':
           description: Refresh token invalide ou expiré
+  
+  /auth/logout:
+    post:
+      summary: Déconnexion
+      parameters:
+        - name: x-refresh-token
+          in: header
+          required: true
+          description: Refresh token à révoquer
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Déconnexion réussie
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Déconnexion réussie
+        '400':
+          description: Refresh token manquant
+
 
 components:
   schemas:
