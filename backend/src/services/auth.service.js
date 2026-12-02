@@ -92,6 +92,7 @@ export async function loginUser(email, password) {
     };
 }
 
+// Renouvellement des tokens
 export async function refreshTokens(oldRefreshToken) {
     let decoded;
 
@@ -154,4 +155,20 @@ export async function refreshTokens(oldRefreshToken) {
         accessToken,
         refreshToken: newRefreshToken,
     };
+}
+
+// Déconnexion de l'utilisateur
+export async function logoutUser(refreshToken) {
+    // Calculer l'empreinte du refresh token
+    const tokenHash = hashToken(refreshToken);
+
+    // Supprimer le token de la base de données
+    // deleteMany pour empêcher les erreurs si le token n'existe déjà plus en base
+    const result = await prisma.refreshToken.deleteMany({
+        where: {
+            tokenHash,
+        },
+    });
+
+    return result.count > 0;
 }
