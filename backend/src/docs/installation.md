@@ -284,3 +284,18 @@ Pour un nouveau membre de l'équipe, les étapes sont :
 La base SQLite est alors initialisée automatiquement à partir des migrations versionnées dans Git.
 
 **Chaque membre dispose de sa propre base SQLite locale.** Les migrations garantissent que les structures des bases restent cohérentes entre les membres de l'équipe.
+
+## 11. Organisation du catalogue et de TMDB
+
+- `src/routes/catalog.js` relie les URL aux fonctions du controller.
+- `src/controllers/catalog.controller.js` valide les paramètres HTTP et gère les réponses REST et les erreurs.
+- `src/services/catalog.service.js` compose le catalogue et effectue les tirages aléatoires.
+- `src/services/tmdb.service.js` effectue les appels à l'API TMDB avec `TMDB_TOKEN`.
+
+TMDB est un service externe, pas un routeur Express : les URL publiques du catalogue restent inchangées.
+
+Les tests d'intégration du catalogue utilisent le runner natif de Node.js et simulent les réponses TMDB :
+
+```bash
+node --test src/tests/catalog.test.js
+```
