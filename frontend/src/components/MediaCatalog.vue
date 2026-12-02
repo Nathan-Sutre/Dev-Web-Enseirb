@@ -53,7 +53,7 @@ watch(() => [props.mixed, props.isSeries, props.featured, props.favoritesOnly, f
       const result = await getCatalogPage(props.isSeries, page.value, query)
 
       if (active) {
-        media.value = result.items
+        media.value = result.items.slice(0, 18)
         totalPages.value = result.totalPages
       }
     }
