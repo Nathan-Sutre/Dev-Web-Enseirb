@@ -101,6 +101,16 @@ describe('API du catalogue', () => {
     await expect(getMovies()).rejects.toThrow('Genre TMDB inconnu : 42')
   })
 
+  it('reconnaît le genre Romance (10749) si TMDB ne le renvoie pas dans sa liste', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+      ok: true,
+      json: async () => url.endsWith('/genres/films')
+        ? { genres: [{ id: 18, name: 'Drame' }] }
+        : [{ id: 1, title: 'Film romantique', genre_ids: [10749] }],
+    })))
+    expect(await getMovies()).toMatchObject([{ genres: ['Romance'] }])
+  })
+
   it('appelle les endpoints de sélection aléatoire par type', async () => {
     respond([{ id: 7, title: 'Film', name: 'Série' }])
     expect((await getRandomMovies())[0].type).toBe('movie')

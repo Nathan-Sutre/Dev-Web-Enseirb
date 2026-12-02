@@ -1,18 +1,21 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useAuthStore } from './auth'
 
-const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '')
+const favoritesUrl = `${(import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '')}/me/favorites`
 
 export const useFavoritesStore = defineStore('favorites', () => {
+  const auth = useAuthStore()
   const records = ref([])
-  const demoIds = ref([])
   const error = ref('')
   const pending = ref(false)
-  const loadedToken = ref(null)
+  const loaded = ref(false)
+  const loading = computed(() => pending.value && !loaded.value)
+  const account = computed(() => auth.isLoggedIn ? auth.user : null)
 
-  const ids = computed(() => loadedToken.value
-    ? records.value.map(({ tmdbId, type }) => favoriteKey(tmdbId, type === 'tv' ? 'series' : type))
-    : demoIds.value)
+  const ids = computed(() => records.value.map(({ tmdbId, type }) =>
+    favoriteKey(tmdbId, type === 'tv' ? 'series' : type),
+  ))
 
   function favoriteKey(id, type) {
     return type === 'series' ? `series:${id}` : id
@@ -22,101 +25,80 @@ export const useFavoritesStore = defineStore('favorites', () => {
     return ids.value.includes(favoriteKey(id, type))
   }
 
-  async function toggle(id, type = 'movie', accessToken = sessionStorage.getItem('seenflix:favorites-test-token')) {
-    if (!accessToken) {
-      const key = favoriteKey(id, type)
-      demoIds.value = demoIds.value.includes(key)
-        ? demoIds.value.filter((favorite) => favorite !== key)
-        : [...demoIds.value, key]
-      return
-    }
-
-    await runRequest(async () => {
-      if (loadedToken.value !== accessToken) await fetchFavorites(accessToken)
-      await saveToggle(id, type, accessToken)
-    })
-  }
-
   async function runRequest(request) {
     if (pending.value) return
+    const user = account.value
     pending.value = true
     error.value = ''
     try {
-      await request()
+      await request(user)
     } catch (cause) {
-      error.value = cause.message
+      if (account.value === user) error.value = cause.message
     } finally {
-      pending.value = false
+      if (account.value === user) pending.value = false
     }
   }
 
-  async function saveToggle(id, type, accessToken) {
-    const apiType = type === 'series' ? 'tv' : type
-    const favorite = records.value.find(
-      (record) => record.tmdbId === id && record.type === apiType,
-    )
-
-    if (favorite) {
-      await removeFavorite(favorite, accessToken)
-    } else {
-      await addFavorite(id, type, accessToken)
-    }
-  }
-
-  async function loadFavorites(accessToken = sessionStorage.getItem('seenflix:favorites-test-token')) {
-    if (accessToken) await runRequest(() => fetchFavorites(accessToken))
-  }
-
-  async function fetchFavorites(accessToken) {
-    const response = await fetch(`${apiUrl}/me/favorites`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    })
-
+  async function fetchFavorites(user) {
+    const response = await auth.authenticatedFetch(favoritesUrl, { cache: 'no-store' })
     if (!response.ok) {
       throw new Error(`Impossible de charger les favoris (HTTP ${response.status})`)
     }
 
     const favorites = await response.json()
-    loadedToken.value = accessToken
-    records.value = favorites
+    if (account.value === user) {
+      records.value = favorites
+      loaded.value = true
+    }
   }
 
-  async function addFavorite(id, type, accessToken) {
-    const apiType = type === 'series' ? 'tv' : type
-
-    const response = await fetch(`${apiUrl}/me/favorites`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({ tmdbId: id, type: apiType }),
-    })
-
-    if (!response.ok) {
-      throw new Error(`Impossible d’ajouter le favori (HTTP ${response.status})`)
+  async function toggle(id, type = 'movie') {
+    if (!account.value) {
+      error.value = 'Connectez-vous pour ajouter des favoris.'
+      return
     }
 
-    const favorite = await response.json()
-    records.value.push(favorite)
-  }
+    await runRequest(async (user) => {
+      if (!loaded.value) await fetchFavorites(user)
+      if (account.value !== user) return
 
-  async function removeFavorite(favorite, accessToken) {
-    const response = await fetch(`${apiUrl}/me/favorites/${favorite.id}`, {
-      method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
+      const apiType = type === 'series' ? 'tv' : type
+      const favorite = records.value.find(
+        (record) => record.tmdbId === id && record.type === apiType,
+      )
+
+      if (favorite) {
+        const response = await auth.authenticatedFetch(`${favoritesUrl}/${favorite.id}`, {
+          method: 'DELETE',
+        })
+        if (!response.ok) {
+          throw new Error(`Impossible de retirer le favori (HTTP ${response.status})`)
+        }
+        if (account.value === user) {
+          records.value = records.value.filter((record) => record.id !== favorite.id)
+        }
+      } else {
+        const response = await auth.authenticatedFetch(favoritesUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tmdbId: id, type: apiType }),
+        })
+        if (!response.ok) {
+          throw new Error(`Impossible d’ajouter le favori (HTTP ${response.status})`)
+        }
+        const added = await response.json()
+        if (account.value === user) records.value.push(added)
+      }
     })
-
-    if (!response.ok) {
-      throw new Error(`Impossible de retirer le favori (HTTP ${response.status})`)
-    }
-
-    records.value = records.value.filter((record) => record.id !== favorite.id)
   }
 
-  return { ids, error, pending, has, toggle, loadFavorites }
+  watch(account, (user) => {
+    records.value = []
+    error.value = ''
+    pending.value = false
+    loaded.value = false
+    if (user) void runRequest(fetchFavorites)
+  }, { immediate: true, flush: 'sync' })
+
+  return { ids, error, pending, loading, has, toggle }
 })

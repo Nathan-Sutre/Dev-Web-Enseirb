@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import CatalogFilters from './CatalogFilters.vue'
-import { getCatalog, getDisplayCatalogPage, getRandomMovies, getRandomSeries } from '../data/catalog'
+import { getCatalog, getDisplayCatalogPage, getMedia, getRandomMovies, getRandomSeries } from '../data/catalog'
 import { useFavoritesStore } from '../stores/favorites'
 
 const props = defineProps({
@@ -33,15 +33,37 @@ watch([filmQuery, serieQuery, () => props.isSeries], () => {
   page.value = 1
 })
 
-watch(() => [props.mixed, props.isSeries, props.featured, props.favoritesOnly, filmQuery.value, serieQuery.value, page.value], async (_, __, onCleanup) => {
+watch([
+  () => props.mixed,
+  () => props.isSeries,
+  () => props.featured,
+  () => props.favoritesOnly,
+  () => props.favoritesOnly ? favorites.ids : null,
+  filmQuery,
+  serieQuery,
+  page,
+], async ([, , , favoritesOnly, favoriteIds], previous, onCleanup) => {
   let active = true
   onCleanup(() => { active = false })
-  loading.value = true
   error.value = ''
-  media.value = []
+  loading.value = !favoritesOnly
+  if (!favoritesOnly || !previous?.[3]) media.value = []
   try {
-    if (props.mixed) {
-      if (props.featured && !props.favoritesOnly) {
+    if (favoritesOnly) {
+      media.value = media.value.filter((item) => favorites.has(item.id, item.type))
+      const displayedIds = new Set(media.value.map((item) =>
+        item.type === 'series' ? `series:${item.id}` : item.id,
+      ))
+      const missingIds = favoriteIds.filter((id) => !displayedIds.has(id))
+      loading.value = !media.value.length && missingIds.length > 0
+      if (!missingIds.length) return
+
+      const items = await Promise.all(missingIds.map((id) =>
+        typeof id === 'string' ? getMedia(id.slice('series:'.length), true) : getMedia(id),
+      ))
+      if (active) media.value = [...media.value, ...items]
+    } else if (props.mixed) {
+      if (props.featured) {
         const [movies, series] = await Promise.all([getRandomMovies(), getRandomSeries()])
         if (active) media.value = [...movies.slice(0, 6), ...series.slice(0, 6)]
       } else {
@@ -122,10 +144,12 @@ function resetFilters() {
         {{ filteredMedia.length }} {{ resultLabel }}{{ filteredMedia.length > 1 ? 's' : '' }}
       </template>
     </CatalogFilters>
-    <p v-if="loading" role="status">Chargement du catalogue…</p>
+    <p v-if="loading || (favoritesOnly && favorites.loading)" role="status">
+      {{ favoritesOnly ? 'Chargement des favoris…' : 'Chargement du catalogue…' }}
+    </p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <div v-else-if="filteredMedia.length" class="movie-grid">
-      <article v-for="(item, index) in filteredMedia" :key="`${item.type}-${item.id}-${index}`" class="movie-card">
+      <article v-for="(item, index) in filteredMedia" :key="`${item.type}-${item.id}-${favoritesOnly ? '' : index}`" class="movie-card">
         <div class="poster-wrap">
           <RouterLink class="poster-button" :to="detailLocation(item)" :aria-label="`Voir la fiche de ${item.title}`">
             <img v-if="item.poster" :src="`https://image.tmdb.org/t/p/w500/${item.poster}`" :alt="`Affiche de ${item.title}`" loading="lazy">

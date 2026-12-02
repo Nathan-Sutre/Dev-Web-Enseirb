@@ -17,18 +17,34 @@ const series = [
   { id: 2, name: 'Stranger Things', first_air_date: '2016-07-15', genre_ids: [10765] },
 ]
 let seriesCatalog
+let savedFavorites
 
 beforeEach(() => {
   seriesCatalog = series
+  savedFavorites = []
   sessionStorage.clear()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  vi.stubGlobal('fetch', vi.fn(async (url) => {
+  vi.stubGlobal('fetch', vi.fn(async (url, options) => {
     const parsed = new URL(url)
     const path = parsed.pathname
+    if (path.startsWith('/me/favorites')) {
+      if (options.headers.Authorization !== 'Bearer test-access-token') {
+        return { ok: false, status: 401 }
+      }
+      if (options.method === 'POST') {
+        const favorite = { id: savedFavorites.length + 1, ...JSON.parse(options.body) }
+        savedFavorites.push(favorite)
+        return { ok: true, json: async () => favorite }
+      }
+      if (options.method === 'DELETE') {
+        savedFavorites = savedFavorites.filter((favorite) => path !== `/me/favorites/${favorite.id}`)
+        return { ok: true }
+      }
+      return { ok: true, json: async () => [...savedFavorites] }
+    }
     const data = {
       '/films': [movie],
       '/series': seriesCatalog,
-      '/catalog': { movies: [movie], series },
       '/catalog/random': movie,
       '/films/random/10': [movie],
       '/series/random/10': series,
@@ -58,6 +74,11 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
+
+function restoreSession() {
+  sessionStorage.setItem('seenflix:access-token', 'test-access-token')
+  sessionStorage.setItem('seenflix:user', JSON.stringify({ email: 'test@example.com' }))
+}
 
 async function openPage(path) {
   const pinia = createPinia()
@@ -273,10 +294,16 @@ describe('navigation SeenFlix', () => {
     expect(wrapper.get('nav a[href="/films"]').classes()).toContain('router-link-active')
   })
 
-  it('conserve les favoris en changeant de page et ouvre la fiche canonique depuis la liste', async () => {
+  it('enregistre un favori hors catalogue et le recharge avec la session', async () => {
+    restoreSession()
     const { router, wrapper } = await openPage('/films')
     expect(wrapper.get('main h1').text()).toBe('Films.')
     await wrapper.get('button[aria-label="Ajouter Interstellar à ma liste"]').trigger('click')
+
+    await flushPromises()
+    expect(savedFavorites).toEqual([{ id: 1, tmdbId: 1, type: 'movie' }])
+    const reopened = await openPage('/favorite')
+    expect(reopened.wrapper.get('.movie-card h3').text()).toBe('Interstellar')
 
     await follow(wrapper.get('nav a[href="/favorite"]'))
     expect(router.currentRoute.value.path).toBe('/favorite')
@@ -287,15 +314,19 @@ describe('navigation SeenFlix', () => {
 
     await wrapper.get('main button[aria-pressed="true"]').trigger('click')
     await follow(wrapper.get('nav a[href="/favorite"]'))
+    expect(savedFavorites).toEqual([])
     expect(wrapper.find('.movie-card').exists()).toBe(false)
     expect(wrapper.get('main a[href="/films"]').text()).toBe('Voir tous les films')
   })
 
   it('filtre les films et les séries favoris qui partagent un identifiant', async () => {
+    restoreSession()
     const { router, wrapper } = await openPage('/home')
     await wrapper.get('button[aria-label="Ajouter Interstellar à ma liste"]').trigger('click')
     await follow(wrapper.get('.movie-card h3 a[href="/series/1"]'))
     await wrapper.get('main button[aria-pressed="false"]').trigger('click')
+    await flushPromises()
+    expect(savedFavorites.map(({ type }) => type)).toEqual(['movie', 'tv'])
     await follow(wrapper.get('nav a[href="/favorite"]'))
     expect(router.currentRoute.value.path).toBe('/favorite')
     expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Interstellar', 'Breaking Bad'])
@@ -304,9 +335,38 @@ describe('navigation SeenFlix', () => {
     await types.find((button) => button.text() === 'Série').trigger('click')
     expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Breaking Bad'])
     await wrapper.get('button[aria-label="Retirer Breaking Bad de ma liste"]').trigger('click')
+    await flushPromises()
     expect(wrapper.find('.movie-card').exists()).toBe(false)
     await types.find((button) => button.text() === 'Film').trigger('click')
     expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Interstellar'])
+  })
+
+  it('garde la carte restante affichée pendant le retrait d’un favori', async () => {
+    restoreSession()
+    savedFavorites = [
+      { id: 1, tmdbId: 1, type: 'movie' },
+      { id: 2, tmdbId: 1, type: 'tv' },
+    ]
+    const { wrapper } = await openPage('/favorite')
+    const remainingCard = wrapper.findAll('.movie-card')[1].element
+    const fetchResponse = fetch.getMockImplementation()
+    let finishDelete
+    fetch.mockImplementation((url, options) => options?.method === 'DELETE'
+      ? new Promise((resolve) => {
+        finishDelete = () => resolve(fetchResponse(url, options))
+      })
+      : fetchResponse(url, options),
+    )
+
+    await wrapper.get('button[aria-label="Retirer Interstellar de ma liste"]').trigger('click')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.findAll('.movie-card')[1].element).toBe(remainingCard)
+
+    finishDelete()
+    await flushPromises()
+    expect(wrapper.findAll('.movie-card')).toHaveLength(1)
+    expect(wrapper.get('.movie-card').element).toBe(remainingCard)
+    expect(wrapper.get('.movie-card h3').text()).toBe('Breaking Bad')
   })
 
   it('affiche une fiche de série en accès direct et signale un identifiant inconnu', async () => {
