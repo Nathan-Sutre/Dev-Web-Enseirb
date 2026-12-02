@@ -49,5 +49,5 @@ onMounted(async () => {
     <div v-if="featured" class="hero-label"><span>À L’AFFICHE</span><strong>{{ featured.title }}</strong></div>
   </section>
 
-  <MediaCatalog featured mixed title="À découvrir" />
+  <MediaCatalog featured mixed title="À découvrir" :show-genre-filter="false" />
 </template>

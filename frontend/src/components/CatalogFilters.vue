@@ -3,6 +3,7 @@ defineProps({
   genres: { type: Array, required: true },
   searchLabel: { type: String, default: 'Rechercher un titre' },
   showTypeFilter: { type: Boolean, default: true },
+  showGenreFilter: { type: Boolean, default: true },
 })
 
 const search = defineModel('search', { type: String, required: true })
@@ -38,7 +39,7 @@ const types = [
           {{ item.label }}
         </button>
       </div>
-      <div class="filter-options" role="group" aria-label="Genres">
+      <div v-if="showGenreFilter" class="filter-options" role="group" aria-label="Genres">
         <button
           v-for="item in genres"
           :key="item"

@@ -11,6 +11,7 @@ const props = defineProps({
   favoritesOnly: Boolean,
   featured: Boolean,
   mixed: Boolean,
+  showGenreFilter: { type: Boolean, default: true },
 })
 
 const favorites = useFavoritesStore()
@@ -78,6 +79,7 @@ const resultLabel = computed(() => {
 const filteredMedia = computed(() => {
   const query = search.value.trim().toLocaleLowerCase('fr')
   return media.value.filter((item) =>
+    (!props.showGenreFilter || genre.value === 'Tous' || mediaGenres(item).includes(genre.value)) && 
     (isFilmCatalog.value || isSerieCatalog.value || item.title.toLocaleLowerCase('fr').includes(query)) &&
     (!props.mixed || type.value === 'all' || item.type === type.value) &&
     (genre.value === 'Tous' || mediaGenres(item).includes(genre.value)) &&
@@ -108,6 +110,7 @@ function resetFilters() {
       :genres="genres"
       :search-label="searchLabel"
       :show-type-filter="mixed"
+      :show-genre-filter="showGenreFilter"
     >
       <template #heading>
         <div>
