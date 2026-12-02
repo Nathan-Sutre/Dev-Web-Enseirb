@@ -13,17 +13,24 @@ async function request(path) {
 
 function normalizeMedia(item, type, genres = new Map()) {
   const date = type === 'series' ? item.first_air_date : item.release_date
-  const genreId = item.genre_ids?.[0]
-  const genre = item.genres?.[0]?.name || genres.get(genreId)
-  if (!genre && genreId != null) {
-    throw new Error(`Genre TMDB inconnu : ${genreId}.`)
-  }
+  const genreNames = item.genres?.length
+    ? item.genres.map((genre) => {
+        if (typeof genre?.name !== 'string' || !genre.name) {
+          throw new Error('Le backend a renvoyé un genre invalide.')
+        }
+        return genre.name
+      })
+    : (item.genre_ids ?? []).map((id) => {
+        const name = genres.get(id)
+        if (!name) throw new Error(`Genre TMDB inconnu : ${id}.`)
+        return name
+      })
   return {
     id: item.id,
     type,
     title: type === 'series' ? item.name : item.title,
     year: date?.slice(0, 4) || 'Année non renseignée',
-    genre: genre || 'Genre non renseigné',
+    genres: genreNames,
     duration: type === 'series'
       ? (item.number_of_seasons ? `${item.number_of_seasons} saison(s)` : '')
       : (item.runtime ? `${Math.floor(item.runtime / 60)} h ${String(item.runtime % 60).padStart(2, '0')}` : ''),
@@ -69,7 +76,7 @@ function getGenres(type) {
 }
 
 async function genresForItems(items, type) {
-  if (items.some((item) => !item.genres?.[0]?.name && item.genre_ids?.length)) {
+  if (items.some((item) => !item.genres?.length && item.genre_ids?.length)) {
     return getGenres(type)
   }
   return new Map()

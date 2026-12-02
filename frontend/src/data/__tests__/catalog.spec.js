@@ -13,7 +13,7 @@ function respond(data) {
   vi.stubGlobal('fetch', vi.fn(async (url) => ({
     ok: true,
     json: async () => url.endsWith('/genres/films')
-      ? { genres: [{ id: 878, name: 'Science-fiction' }] }
+      ? { genres: [{ id: 878, name: 'Science-fiction' }, { id: 18, name: 'Drame' }] }
       : data,
   })))
 }
@@ -23,13 +23,13 @@ describe('API du catalogue', () => {
     respond({
       page: 1,
       results: [{
-        id: 42, title: 'Orbite', release_date: '2024-06-01', genre_ids: [878],
+        id: 42, title: 'Orbite', release_date: '2024-06-01', genre_ids: [878, 18],
         poster_path: '/orbite.jpg', vote_average: 8.25, overview: 'Une aventure.',
       }],
     })
     expect(await getMovies()).toEqual([expect.objectContaining({
       id: 42, type: 'movie', title: 'Orbite', year: '2024',
-      genre: 'Science-fiction', poster: 'orbite.jpg', score: '8.3',
+      genres: ['Science-fiction', 'Drame'], poster: 'orbite.jpg', score: '8.3',
     })])
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/films$/), { cache: 'no-store' })
   })
@@ -46,16 +46,16 @@ describe('API du catalogue', () => {
   })
 
   it('charge la fiche depuis son endpoint et non depuis une liste populaire', async () => {
-    respond({ id: 42, name: 'Série', number_of_seasons: 3, genres: [{ name: 'Drame' }] })
+    respond({ id: 42, name: 'Série', number_of_seasons: 3, genres: [{ name: 'Drame' }, { name: 'Mystère' }] })
     expect(await getMedia(42, true)).toMatchObject({
-      id: 42, type: 'series', duration: '3 saison(s)', genre: 'Drame',
+      id: 42, type: 'series', duration: '3 saison(s)', genres: ['Drame', 'Mystère'],
     })
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/series\/42$/), { cache: 'no-store' })
   })
 
   it('identifie une série sélectionnée au hasard par TMDB', async () => {
     respond({ id: 7, name: 'Série au hasard' })
-    expect(await getRandomMedia()).toMatchObject({ type: 'series', title: 'Série au hasard' })
+    expect(await getRandomMedia()).toMatchObject({ type: 'series', title: 'Série au hasard', genres: [] })
   })
 
   it('utilise les genres TMDB distincts des films et des séries et les garde en cache', async () => {
@@ -70,9 +70,9 @@ describe('API du catalogue', () => {
       }[path]
       return { ok: true, json: async () => data }
     }))
-    expect(await getMovies()).toMatchObject([{ genre: 'Genre film TMDB' }])
-    expect(await getSeries()).toMatchObject([{ genre: 'Genre série TMDB' }])
-    expect(await getRandomMovies()).toMatchObject([{ genre: 'Genre film TMDB' }])
+    expect(await getMovies()).toMatchObject([{ genres: ['Genre film TMDB'] }])
+    expect(await getSeries()).toMatchObject([{ genres: ['Genre série TMDB'] }])
+    expect(await getRandomMovies()).toMatchObject([{ genres: ['Genre film TMDB'] }])
     expect(fetch.mock.calls.filter(([url]) => url.includes('/genres/'))).toHaveLength(2)
   })
 
@@ -87,7 +87,7 @@ describe('API du catalogue', () => {
       return { ok: true, json: async () => [{ id: 1, title: 'Film', genre_ids: [42] }] }
     }))
     await expect(getMovies()).rejects.toThrow('502')
-    expect(await getMovies()).toMatchObject([{ genre: 'Genre TMDB' }])
+    expect(await getMovies()).toMatchObject([{ genres: ['Genre TMDB'] }])
     expect(attempts).toBe(2)
   })
 
@@ -95,8 +95,8 @@ describe('API du catalogue', () => {
     vi.stubGlobal('fetch', vi.fn(async (url) => ({
       ok: true,
       json: async () => url.endsWith('/genres/films')
-        ? { genres: [] }
-        : [{ id: 1, title: 'Film', genre_ids: [42] }],
+        ? { genres: [{ id: 1, name: 'Genre connu' }] }
+        : [{ id: 1, title: 'Film', genre_ids: [1, 42] }],
     })))
     await expect(getMovies()).rejects.toThrow('Genre TMDB inconnu : 42')
   })
@@ -193,7 +193,7 @@ describe('API du catalogue', () => {
     }))
 
     const first = await getCatalogPage(false, 1, 'film & série')
-    expect(first).toMatchObject({ totalPages: 500, items: [{ id: 1, title: 'film & série', genre: 'Genre TMDB' }] })
+    expect(first).toMatchObject({ totalPages: 500, items: [{ id: 1, title: 'film & série', genres: ['Genre TMDB'] }] })
     expect(await getCatalogPage(false, 1, 'film & série')).toEqual(first)
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(await getCatalogPage(false, 2, 'film & série')).toMatchObject({ items: [{ id: 2 }] })
