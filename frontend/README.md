@@ -72,8 +72,10 @@ Le backend doit autoriser l’origine du frontend via CORS.
 
 Le module [catalog.js](./src/data/catalog.js) appelle `GET /films`, `/series`,
 `/catalog`, `/films/:id`, `/series/:id`, `/catalog/random`,
-`/films/random/10` et `/series/random/10`. Les deux derniers appels sont disponibles
-pour de futurs composants. Les listes attendent un tableau TMDB ou un objet
+`/films/random/10` et `/series/random/10`. L'accueil utilise les trois routes
+aléatoires. Chaque réponse du catalogue est conservée en mémoire par URL pendant
+la navigation ; un rechargement complet vide ce cache et lance de nouveaux tirages.
+Les requêtes en échec ne sont pas conservées. Les listes attendent un tableau TMDB ou un objet
 contenant `results` ; `/catalog` attend `{ movies, series }` et les routes de détail
 et de sélection aléatoire renvoient un objet TMDB. Les erreurs sont affichées dans
 l’interface, sans données de démonstration de remplacement.

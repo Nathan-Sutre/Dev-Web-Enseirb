@@ -27,6 +27,8 @@ beforeEach(() => {
       '/series': series,
       '/catalog': { movies: [movie], series },
       '/catalog/random': movie,
+      '/films/random/10': [movie],
+      '/series/random/10': series,
       '/films/1': movie,
       '/series/1': series[0],
       '/series/2': series[1],
@@ -87,6 +89,41 @@ describe('navigation SeenFlix', () => {
     expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual([
       'Breaking Bad', 'Stranger Things',
     ])
+  })
+
+  it('conserve les sélections aléatoires lors de la navigation', async () => {
+    const { router, wrapper } = await openPage('/home')
+    const featured = wrapper.get('.hero-label').text()
+    const cards = wrapper.findAll('.movie-card h3 a').map((link) => link.text())
+    const randomCalls = () => fetch.mock.calls.filter(([url]) => new URL(url).pathname.includes('/random'))
+    expect(randomCalls()).toHaveLength(3)
+
+    await router.push('/films')
+    await flushPromises()
+    await router.push('/home')
+    await flushPromises()
+
+    expect(wrapper.get('.hero-label').text()).toBe(featured)
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(cards)
+    expect(randomCalls()).toHaveLength(3)
+  })
+
+  it('ne recharge pas les listes de films et de séries quand on y revient', async () => {
+    const { router, wrapper } = await openPage('/films')
+    const films = wrapper.findAll('.movie-card h3 a').map((link) => link.text())
+    await router.push('/series')
+    await flushPromises()
+    const seriesTitles = wrapper.findAll('.movie-card h3 a').map((link) => link.text())
+    const listCalls = () => fetch.mock.calls.filter(([url]) => ['/films', '/series'].includes(new URL(url).pathname))
+    const initialCalls = listCalls().length
+
+    await router.push('/films')
+    await flushPromises()
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(films)
+    await router.push('/series')
+    await flushPromises()
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(seriesTitles)
+    expect(listCalls()).toHaveLength(initialCalls)
   })
 
   it('combine les filtres du catalogue Découvrir et ouvre la bonne fiche de série', async () => {
