@@ -53,4 +53,25 @@ async function getSeries(type, page = 1, query = '') {
     return data;
 }
 
-export { getMovies, getSeries };
+async function getDetails(type, id) {
+    const response = await fetch(
+        `https://api.themoviedb.org/3/${type}/${encodeURIComponent(id)}?language=fr-FR`,
+        {
+            headers: {
+                Authorization: `Bearer ${process.env.TMDB_TOKEN}`,
+                Accept: 'application/json',
+            },
+        },
+    );
+
+    if (response.status === 404) {
+        return null;
+    }
+    if (!response.ok) {
+        throw new Error(`TMDB a répondu avec le statut ${response.status}`);
+    }
+
+    return response.json();
+}
+
+export { getMovies, getSeries, getDetails };
