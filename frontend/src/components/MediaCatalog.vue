@@ -138,6 +138,7 @@ function resetFilters() {
             :class="{ saved: favorites.has(item.id, item.type) }"
             :aria-label="favorites.has(item.id, item.type) ? `Retirer ${item.title} de ma liste` : `Ajouter ${item.title} à ma liste`"
             :aria-pressed="favorites.has(item.id, item.type)"
+            :disabled="favorites.pending"
             @click="favorites.toggle(item.id, item.type)"
           >{{ favorites.has(item.id, item.type) ? '✓' : '+' }}</button>
         </div>

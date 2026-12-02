@@ -46,7 +46,7 @@ watch(() => [props.id, props.isSeries], async (_, __, onCleanup) => {
         <h1 id="detail-title">{{ item.title }}</h1>
         <p class="movie-meta">{{ item.year }} · {{ item.genres.join(', ') || 'Genre non renseigné' }}<template v-if="item.duration"> · {{ item.duration }}</template> · ★ {{ item.score }}</p>
         <p class="detail-description">{{ item.description }}</p>
-        <button class="primary-button" :aria-pressed="favorites.has(item.id, item.type)" @click="favorites.toggle(item.id, item.type)">
+        <button class="primary-button" :aria-pressed="favorites.has(item.id, item.type)" :disabled="favorites.pending" @click="favorites.toggle(item.id, item.type)">
           {{ favorites.has(item.id, item.type) ? '✓ Dans ma liste' : '+ Ajouter à ma liste' }}
         </button>
         <small>Données TMDB : aucune lecture vidéo disponible.</small>

@@ -41,7 +41,7 @@ onMounted(async () => {
         <RouterLink class="primary-button" :to="{ name: featured.type === 'series' ? 'serie-detail' : 'film-detail', params: { id: featured.id } }">
           <span aria-hidden="true">▶</span> Découvrir {{ featured.type === 'series' ? 'la série' : 'le film' }}
         </RouterLink>
-        <button class="secondary-button" :aria-pressed="favorites.has(featured.id, featured.type)" @click="favorites.toggle(featured.id, featured.type)">
+        <button class="secondary-button" :aria-pressed="favorites.has(featured.id, featured.type)" :disabled="favorites.pending" @click="favorites.toggle(featured.id, featured.type)">
           {{ favorites.has(featured.id, featured.type) ? '✓ Dans ma liste' : '+ Ma liste' }}
         </button>
       </div>
