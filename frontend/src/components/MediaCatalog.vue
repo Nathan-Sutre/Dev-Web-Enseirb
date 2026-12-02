@@ -40,10 +40,13 @@ watch(() => [props.mixed, props.isSeries, props.featured, props.favoritesOnly, f
   media.value = []
   try {
     if (props.mixed) {
-      const items = props.featured && !props.favoritesOnly
-        ? (await Promise.all([getRandomMovies(), getRandomSeries()])).flat()
-        : await getCatalog()
-      if (active) media.value = items
+      if (props.featured && !props.favoritesOnly) {
+        const [movies, series] = await Promise.all([getRandomMovies(), getRandomSeries()])
+        if (active) media.value = [...movies.slice(0, 6), ...series.slice(0, 6)]
+      } else {
+        const items = await getCatalog()
+        if (active) media.value = items
+      }
     } else {
       const query = props.isSeries ? serieQuery.value : filmQuery.value
       const result = await getCatalogPage(props.isSeries, page.value, query)
