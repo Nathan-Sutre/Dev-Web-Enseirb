@@ -118,15 +118,17 @@ export const useAuthStore = defineStore('auth', () => {
 
     // Si un renouvellement est déjà en cours, on attend son résultat.
     if (refreshPromise) return refreshPromise
+    const token = refreshToken.value
     refreshPromise = (async () => {
       const response = await fetch(`${apiUrl}/auth/refresh`, {
         method: 'POST',
         headers: {
-          'x-refresh-token': refreshToken.value,
+          'x-refresh-token': token,
         },
       })
 
       const data = await response.json()
+      if (refreshToken.value !== token) return false
 
       if (!response.ok) {
         accessToken.value = null
@@ -158,6 +160,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   // Requête authentifiée avec gestion du renouvellement du token
   async function authenticatedFetch(url, options = {}) {
+    const account = user.value
     async function sendRequest() {
       return fetch(url, {
         ...options,
@@ -168,9 +171,9 @@ export const useAuthStore = defineStore('auth', () => {
       })
     }
     let response = await sendRequest()
-    if (response.status === 401) {
+    if (response.status === 401 && user.value === account) {
       const refreshed = await refreshAccessToken()
-      if (!refreshed) return response
+      if (!refreshed || user.value !== account) return response
       response = await sendRequest()
     }
     return response
