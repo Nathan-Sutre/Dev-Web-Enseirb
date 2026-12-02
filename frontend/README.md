@@ -84,7 +84,7 @@ l’interface, sans données de démonstration de remplacement.
 Sur les pages Films et Séries, la recherche par titre interroge TMDB et la
 pagination charge les pages séparément. Chaque combinaison de type, page et
 recherche est conservée en mémoire jusqu'au rechargement complet. Le filtre de
-genre porte uniquement sur les résultats de la page chargée.
+genre porte sur tous les genres des résultats de la page chargée.
 Le backend doit encore être disponible pour afficher ces pages.
 
 ### Compile and Minify for Production

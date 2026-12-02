@@ -62,7 +62,11 @@ watch(() => [props.mixed, props.isSeries, props.featured, props.favoritesOnly, f
     if (active) loading.value = false
   }
 }, { immediate: true })
-const genres = computed(() => ['Tous', ...new Set(media.value.map((item) => item.genre))])
+function mediaGenres(item) {
+  return item.genres.length ? item.genres : ['Genre non renseigné']
+}
+
+const genres = computed(() => ['Tous', ...new Set(media.value.flatMap(mediaGenres))])
 const searchLabel = computed(() => {
   if (props.mixed) return 'Rechercher un titre'
   return props.isSeries ? 'Rechercher une série' : 'Rechercher un film'
@@ -76,7 +80,7 @@ const filteredMedia = computed(() => {
   return media.value.filter((item) =>
     (isFilmCatalog.value || isSerieCatalog.value || item.title.toLocaleLowerCase('fr').includes(query)) &&
     (!props.mixed || type.value === 'all' || item.type === type.value) &&
-    (genre.value === 'Tous' || item.genre === genre.value) &&
+    (genre.value === 'Tous' || mediaGenres(item).includes(genre.value)) &&
     (!props.favoritesOnly || favorites.has(item.id, item.type)),
   )
 })
@@ -135,7 +139,7 @@ function resetFilters() {
           >{{ favorites.has(item.id, item.type) ? '✓' : '+' }}</button>
         </div>
         <h3><RouterLink :to="detailLocation(item)">{{ item.title }}</RouterLink></h3>
-        <p class="movie-meta">{{ item.year }}<span>•</span>{{ item.genre }}</p>
+        <p class="movie-meta">{{ item.year }}<span>•</span>{{ mediaGenres(item).join(', ') }}</p>
       </article>
     </div>
     <div v-else class="empty-state">
