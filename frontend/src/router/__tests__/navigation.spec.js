@@ -9,7 +9,7 @@ enableAutoUnmount(afterEach)
 
 const movie = {
   id: 1, title: 'Interstellar', release_date: '2014-11-05',
-  genre_ids: [878], vote_average: 8.7, poster_path: '/poster.jpg',
+  genre_ids: [878, 18], vote_average: 8.7, poster_path: '/poster.jpg',
   overview: 'Une expédition spatiale.',
 }
 const series = [
@@ -29,7 +29,7 @@ beforeEach(() => {
       '/catalog/random': movie,
       '/films/random/10': [movie],
       '/series/random/10': series,
-      '/genres/films': { genres: [{ id: 878, name: 'Science-fiction' }] },
+      '/genres/films': { genres: [{ id: 878, name: 'Science-fiction' }, { id: 18, name: 'Drame' }] },
       '/genres/series': { genres: [{ id: 18, name: 'Drame' }, { id: 10765, name: 'Science-fiction' }] },
       '/films/1': movie,
       '/series/1': series[0],
@@ -151,6 +151,21 @@ describe('navigation SeenFlix', () => {
 
     await follow(wrapper.get('.movie-card h3 a[href="/series/1"]'))
     expect(router.currentRoute.value.path).toBe('/series/1')
+  })
+
+  it('affiche et filtre les genres secondaires des titres et de leurs fiches', async () => {
+    const { wrapper } = await openPage('/home')
+    expect(wrapper.get('.movie-card:has(a[href="/films/1"]) .movie-meta').text())
+      .toContain('Science-fiction, Drame')
+
+    const drama = wrapper.findAll('[aria-label="Genres"] button').find((button) => button.text() === 'Drame')
+    await drama.trigger('click')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual([
+      'Interstellar', 'Breaking Bad',
+    ])
+
+    await follow(wrapper.get('.movie-card h3 a[href="/films/1"]'))
+    expect(wrapper.get('.detail-content .movie-meta').text()).toContain('Science-fiction, Drame')
   })
 
   it('ouvre le formulaire de connexion en gardant une seule barre de navigation', async () => {

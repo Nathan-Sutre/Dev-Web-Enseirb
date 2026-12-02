@@ -81,7 +81,10 @@ contenant `results` ; `/catalog` attend `{ movies, series }` et les routes de d�
 et de sélection aléatoire renvoient un objet TMDB. Les erreurs sont affichées dans
 l’interface, sans données de démonstration de remplacement.
 
-Les filtres portent uniquement sur les résultats chargés, pas sur tout TMDB.
+Sur les pages Films et Séries, la recherche par titre interroge TMDB et la
+pagination charge les pages séparément. Chaque combinaison de type, page et
+recherche est conservée en mémoire jusqu'au rechargement complet. Le filtre de
+genre porte sur tous les genres des résultats de la page chargée.
 Le backend doit encore être disponible pour afficher ces pages.
 
 ### Compile and Minify for Production
