@@ -48,7 +48,7 @@ function logout() {
     </nav>
     <div class="auth-buttons">
       <template v-if="!auth.isLoggedIn">
-        <button class="auth-button signup-button" type="button" disabled title="Inscription bientôt disponible">S'inscrire</button>
+        <RouterLink class="auth-button signup-button" :to="{ name: 'inscription' }">S'inscrire</RouterLink>
         <RouterLink class="auth-button login-button" :to="{ name: 'connexion' }">Connexion</RouterLink>
       </template>
       <div v-else class="account" @focusout="onAccountFocusOut" @keydown.esc="onEscape">
@@ -94,9 +94,7 @@ function logout() {
 }
 
 .signup-button {
-  cursor: not-allowed;
-  opacity: 0.5;
-  color: #96999f;
+  color: #d8f378;
   border: 2px solid #d8f378;
 }
 

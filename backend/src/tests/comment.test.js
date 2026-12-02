@@ -32,6 +32,12 @@ async function request(method, id, body, accessToken = token) {
     });
 }
 
+async function reviewsRequest(type, tmdbId, accessToken = token) {
+    return fetch(`${baseUrl}/me/favorites/reviews/${type}/${tmdbId}`, {
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+}
+
 beforeAll(async () => {
     vi.stubEnv('JWT_ACCESS_SECRET', 'comment-test-secret');
     const migration = await readFile(
@@ -76,17 +82,17 @@ afterAll(async () => {
 });
 
 test('crée, lit, modifie et supprime le commentaire sans supprimer le favori', async () => {
-    const created = await request('POST', favorite.id, { comment: '  Très bon film  ' });
+    const created = await request('POST', favorite.id, { comment: '  Très bon film  ', rating: 5 });
     expect(created.status).toBe(201);
-    expect(await created.json()).toEqual({ comment: 'Très bon film' });
+    expect(await created.json()).toEqual({ comment: 'Très bon film', rating: 5 });
 
     const read = await request('GET', favorite.id);
     expect(read.status).toBe(200);
     expect(await read.json()).toEqual({ comment: 'Très bon film' });
 
-    const updated = await request('PUT', favorite.id, { comment: '  Excellent  ' });
+    const updated = await request('PUT', favorite.id, { comment: '  Excellent  ', rating: 4 });
     expect(updated.status).toBe(200);
-    expect(await updated.json()).toEqual({ comment: 'Excellent' });
+    expect(await updated.json()).toEqual({ comment: 'Excellent', rating: 4 });
     expect(await (await request('GET', favorite.id)).json()).toEqual({ comment: 'Excellent' });
 
     const deleted = await request('DELETE', favorite.id);
@@ -97,6 +103,29 @@ test('crée, lit, modifie et supprime le commentaire sans supprimer le favori', 
     });
     expect((await request('GET', favorite.id)).status).toBe(404);
     expect((await request('POST', favorite.id, { comment: 'Nouveau' })).status).toBe(201);
+});
+
+test('liste les commentaires du même film uniquement pour les utilisateurs authentifiés', async () => {
+    await prisma.favorite.update({
+        where: { id: favorite.id },
+        data: { comment: 'À voir absolument', rating: 5 },
+    });
+
+    const response = await reviewsRequest('movie', 123);
+    expect(response.status).toBe(200);
+    expect((await response.json()).comments.map(({ comment, rating }) => ({ comment, rating }))).toEqual(
+        expect.arrayContaining([
+            { comment: 'Privé', rating: null },
+            { comment: 'À voir absolument', rating: 5 },
+        ]),
+    );
+
+    const seriesResponse = await reviewsRequest('tv', 123);
+    expect(seriesResponse.status).toBe(200);
+    expect((await seriesResponse.json()).comments).toEqual([]);
+    expect((await reviewsRequest('movie', 123, '')).status).toBe(401);
+    expect((await reviewsRequest('invalid', 123)).status).toBe(400);
+    expect((await reviewsRequest('movie', '0')).status).toBe(400);
 });
 
 test('refuse la création en double et ne remplace pas le commentaire existant', async () => {
@@ -137,6 +166,16 @@ test('refuse les commentaires manquants, vides ou non textuels', async () => {
         for (const body of [undefined, null, {}, { comment: '' }, { comment: ' \n ' }, { comment: 123 }, { comment: [] }]) {
             expect((await request(method, favorite.id, body)).status).toBe(400);
         }
+    }
+    expect(await prisma.favorite.findUnique({ where: { id: favorite.id } })).toMatchObject({
+        comment: null,
+    });
+});
+
+test('refuse les notes hors de l’intervalle autorisé', async () => {
+    for (const rating of [0, 6, '5', null]) {
+        expect((await request('POST', favorite.id, { comment: 'Avis', rating })).status).toBe(400);
+        expect((await request('PUT', favorite.id, { comment: 'Avis', rating })).status).toBe(400);
     }
     expect(await prisma.favorite.findUnique({ where: { id: favorite.id } })).toMatchObject({
         comment: null,

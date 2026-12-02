@@ -7,19 +7,27 @@ export function findComment(userId, favoriteId) {
     });
 }
 
-export async function createComment(userId, favoriteId, comment) {
+export function findMediaComments(tmdbId, type) {
+    return prisma.favorite.findMany({
+        where: { tmdbId, type, comment: { not: null } },
+        select: { comment: true, rating: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+    });
+}
+
+export async function createComment(userId, favoriteId, comment, rating) {
     const { count } = await prisma.favorite.updateMany({
         where: { id: favoriteId, userId, comment: null },
-        data: { comment },
+        data: { comment, ...(rating === undefined ? {} : { rating }) },
     });
 
     return count > 0;
 }
 
-export async function updateComment(userId, favoriteId, comment) {
+export async function updateComment(userId, favoriteId, comment, rating) {
     const { count } = await prisma.favorite.updateMany({
         where: { id: favoriteId, userId, comment: { not: null } },
-        data: { comment },
+        data: { comment, ...(rating === undefined ? {} : { rating }) },
     });
 
     return count > 0;

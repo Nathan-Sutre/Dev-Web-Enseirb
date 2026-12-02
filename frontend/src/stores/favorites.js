@@ -8,6 +8,7 @@ export const useFavoritesStore = defineStore('favorites', () => {
   const auth = useAuthStore()
   const records = ref([])
   const error = ref('')
+  const showLoginNotice = ref(false)
   const pending = ref(false)
   const commentPending = ref(false)
   const loaded = ref(false)
@@ -60,7 +61,7 @@ export const useFavoritesStore = defineStore('favorites', () => {
 
   async function toggle(id, type = 'movie') {
     if (!account.value) {
-      error.value = 'Connectez-vous pour ajouter des favoris.'
+      showLoginNotice.value = true
       return
     }
 
@@ -153,11 +154,12 @@ export const useFavoritesStore = defineStore('favorites', () => {
   watch(account, (user) => {
     records.value = []
     error.value = ''
+    showLoginNotice.value = false
     pending.value = false
     commentPending.value = false
     loaded.value = false
     if (user) void runRequest(fetchFavorites)
   }, { immediate: true, flush: 'sync' })
 
-  return { ids, error, pending, commentPending, loading, has, getFavorite, toggle, saveComment }
+  return { ids, error, showLoginNotice, pending, commentPending, loading, has, getFavorite, toggle, saveComment }
 })
