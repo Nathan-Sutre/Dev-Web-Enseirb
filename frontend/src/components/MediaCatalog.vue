@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import CatalogFilters from './CatalogFilters.vue'
-import { getCatalog, getMovies, getSeries } from '../data/catalog'
+import { getCatalog, getMovies, getRandomMovies, getRandomSeries, getSeries } from '../data/catalog'
 import { useFavoritesStore } from '../stores/favorites'
 
 const props = defineProps({
@@ -21,14 +21,16 @@ const media = ref([])
 const loading = ref(true)
 const error = ref('')
 
-watch(() => [props.mixed, props.isSeries], async (_, __, onCleanup) => {
+watch(() => [props.mixed, props.isSeries, props.featured, props.favoritesOnly], async (_, __, onCleanup) => {
   let active = true
   onCleanup(() => { active = false })
   loading.value = true
   error.value = ''
   media.value = []
   try {
-    const items = await (props.mixed ? getCatalog() : props.isSeries ? getSeries() : getMovies())
+    const items = props.featured && props.mixed && !props.favoritesOnly
+      ? (await Promise.all([getRandomMovies(), getRandomSeries()])).flat()
+      : await (props.mixed ? getCatalog() : props.isSeries ? getSeries() : getMovies())
     if (active) media.value = items
   } catch (cause) {
     if (active) error.value = cause.message
@@ -92,7 +94,7 @@ function resetFilters() {
     <p v-if="loading" role="status">Chargement du catalogue…</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <div v-else-if="filteredMedia.length" class="movie-grid">
-      <article v-for="item in filteredMedia" :key="`${item.type}-${item.id}`" class="movie-card">
+      <article v-for="(item, index) in filteredMedia" :key="`${item.type}-${item.id}-${index}`" class="movie-card">
         <div class="poster-wrap">
           <RouterLink class="poster-button" :to="detailLocation(item)" :aria-label="`Voir la fiche de ${item.title}`">
             <img v-if="item.poster" :src="`https://image.tmdb.org/t/p/w500/${item.poster}`" :alt="`Affiche de ${item.title}`" loading="lazy">

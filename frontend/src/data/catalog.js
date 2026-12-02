@@ -1,4 +1,5 @@
 const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '')
+const cachedRequests = new Map()
 
 const genres = {
   12: 'Aventure', 14: 'Fantastique', 16: 'Animation', 18: 'Drame',
@@ -12,7 +13,7 @@ const genres = {
 }
 
 async function request(path) {
-  const response = await fetch(`${apiUrl}${path}`)
+  const response = await fetch(`${apiUrl}${path}`, { cache: 'no-store' })
   if (!response.ok) {
     const error = new Error(`Impossible de charger les données (HTTP ${response.status}).`)
     error.status = response.status
@@ -48,34 +49,49 @@ function normalizeList(data, type) {
   return items.map((item) => normalizeMedia(item, type))
 }
 
+function getCached(path, normalize) {
+  if (!cachedRequests.has(path)) {
+    const pending = request(path)
+      .then(normalize)
+      .catch((error) => {
+        cachedRequests.delete(path)
+        throw error
+      })
+    cachedRequests.set(path, pending)
+  }
+  return cachedRequests.get(path)
+}
+
 export async function getMovies() {
-  return normalizeList(await request('/films'), 'movie')
+  return getCached('/films', (data) => normalizeList(data, 'movie'))
 }
 
 export async function getSeries() {
-  return normalizeList(await request('/series'), 'series')
+  return getCached('/series', (data) => normalizeList(data, 'series'))
 }
 
 export async function getCatalog() {
-  const data = await request('/catalog')
-  return [...normalizeList(data.movies, 'movie'), ...normalizeList(data.series, 'series')]
+  return getCached('/catalog', (data) => [
+    ...normalizeList(data.movies, 'movie'), ...normalizeList(data.series, 'series'),
+  ])
 }
 
 export async function getMedia(id, isSeries = false) {
   const type = isSeries ? 'series' : 'movie'
   const path = isSeries ? '/series' : '/films'
-  return normalizeMedia(await request(`${path}/${encodeURIComponent(id)}`), type)
+  return getCached(`${path}/${encodeURIComponent(id)}`, (item) => normalizeMedia(item, type))
 }
 
 export async function getRandomMedia() {
-  const item = await request('/catalog/random')
-  return normalizeMedia(item, item.media_type === 'tv' || item.name ? 'series' : 'movie')
+  return getCached('/catalog/random', (item) =>
+    normalizeMedia(item, item.media_type === 'tv' || item.name ? 'series' : 'movie'),
+  )
 }
 
 export async function getRandomMovies() {
-  return normalizeList(await request('/films/random/10'), 'movie')
+  return getCached('/films/random/10', (data) => normalizeList(data, 'movie'))
 }
 
 export async function getRandomSeries() {
-  return normalizeList(await request('/series/random/10'), 'series')
+  return getCached('/series/random/10', (data) => normalizeList(data, 'series'))
 }

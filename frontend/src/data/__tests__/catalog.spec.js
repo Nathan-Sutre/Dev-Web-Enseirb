@@ -1,7 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  getCatalog, getMedia, getMovies, getRandomMedia, getRandomMovies, getRandomSeries,
-} from '../catalog'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+let getCatalog, getMedia, getMovies, getRandomMedia, getRandomMovies, getRandomSeries, getSeries
+
+beforeEach(async () => {
+  vi.resetModules()
+  ;({ getCatalog, getMedia, getMovies, getRandomMedia, getRandomMovies, getRandomSeries, getSeries } = await import('../catalog'))
+})
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -25,7 +29,7 @@ describe('API du catalogue', () => {
       id: 42, type: 'movie', title: 'Orbite', year: '2024',
       genre: 'Science-fiction', poster: 'orbite.jpg', score: '8.3',
     })])
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/films$/))
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/films$/), { cache: 'no-store' })
   })
 
   it('préserve le type lorsque le film et la série partagent un identifiant', async () => {
@@ -44,7 +48,7 @@ describe('API du catalogue', () => {
     expect(await getMedia(42, true)).toMatchObject({
       id: 42, type: 'series', duration: '3 saison(s)', genre: 'Drame',
     })
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/series\/42$/))
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/series\/42$/), { cache: 'no-store' })
   })
 
   it('identifie une série sélectionnée au hasard par TMDB', async () => {
@@ -55,13 +59,88 @@ describe('API du catalogue', () => {
   it('appelle les endpoints de sélection aléatoire par type', async () => {
     respond([{ id: 7, title: 'Film', name: 'Série' }])
     expect((await getRandomMovies())[0].type).toBe('movie')
-    expect(fetch).toHaveBeenLastCalledWith(expect.stringMatching(/\/films\/random\/10$/))
+    expect(fetch).toHaveBeenLastCalledWith(expect.stringMatching(/\/films\/random\/10$/), { cache: 'no-store' })
     expect((await getRandomSeries())[0].type).toBe('series')
-    expect(fetch).toHaveBeenLastCalledWith(expect.stringMatching(/\/series\/random\/10$/))
+    expect(fetch).toHaveBeenLastCalledWith(expect.stringMatching(/\/series\/random\/10$/), { cache: 'no-store' })
+  })
+
+  it('réutilise chaque tirage, y compris les requêtes simultanées, puis repart à zéro au rechargement', async () => {
+    let generation = 1
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+      ok: true,
+      json: async () => url.endsWith('/catalog/random')
+        ? { id: generation, title: `Film ${generation}` }
+        : [{ id: generation, title: `Film ${generation}`, name: `Série ${generation}` }],
+    })))
+    const [first, concurrent] = await Promise.all([getRandomMovies(), getRandomMovies()])
+    expect(concurrent).toEqual(first)
+    expect(await getRandomMovies()).toEqual(first)
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    const series = await getRandomSeries()
+    expect(await getRandomSeries()).toEqual(series)
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    const featured = await getRandomMedia()
+    expect(await getRandomMedia()).toEqual(featured)
+    expect(fetch).toHaveBeenCalledTimes(3)
+
+    generation = 2
+    vi.resetModules()
+    const reloaded = await import('../catalog')
+    expect(await reloaded.getRandomMedia()).toMatchObject({ id: 2 })
+    expect(await reloaded.getRandomMovies()).toMatchObject([{ id: 2 }])
+    expect(await reloaded.getRandomSeries()).toMatchObject([{ id: 2 }])
+    expect(fetch).toHaveBeenCalledTimes(6)
+  })
+
+  it('ne conserve pas une requête aléatoire en échec', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 502 })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 8, title: 'Film' }) }))
+    await expect(getRandomMedia()).rejects.toThrow('502')
+    expect(await getRandomMedia()).toMatchObject({ id: 8 })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('conserve les listes et les fiches par URL pendant la navigation', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const path = new URL(url).pathname
+      const data = {
+        '/films': [{ id: 1, title: 'Film' }],
+        '/series': [{ id: 1, name: 'Série' }],
+        '/catalog': { movies: [{ id: 1, title: 'Film' }], series: [{ id: 1, name: 'Série' }] },
+        '/films/1': { id: 1, title: 'Film détaillé' },
+        '/series/1': { id: 1, name: 'Série détaillée' },
+      }[path]
+      return { ok: true, json: async () => data }
+    }))
+
+    await Promise.all([getMovies(), getMovies()])
+    await getMovies()
+    await getSeries()
+    await getSeries()
+    await getCatalog()
+    await getCatalog()
+    await getMedia(1)
+    await getMedia(1)
+    await getMedia(1, true)
+    await getMedia(1, true)
+    expect(fetch).toHaveBeenCalledTimes(5)
+
+    vi.resetModules()
+    const reloaded = await import('../catalog')
+    await reloaded.getMovies()
+    await reloaded.getSeries()
+    expect(fetch).toHaveBeenCalledTimes(7)
   })
 
   it('refuse une liste mal formée au lieu de la remplacer silencieusement', async () => {
-    respond({ message: 'Réponse inattendue' })
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ message: 'Réponse inattendue' }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => [{ id: 1, title: 'Film' }] }))
     await expect(getMovies()).rejects.toThrow('liste de titres invalide')
+    expect(await getMovies()).toMatchObject([{ id: 1 }])
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
