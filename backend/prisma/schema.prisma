@@ -1,0 +1,32 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           Int        @id @default(autoincrement())
+  email        String     @unique
+  passwordHash String
+  createdAt    String     @default(dbgenerated("CURRENT_TIMESTAMP"))
+
+  favorites    Favorite[]
+}
+
+model Favorite {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  tmdbId    Int
+  type      String
+  rating    Float?
+  comment   String?
+  createdAt String   @default(dbgenerated("CURRENT_TIMESTAMP"))
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tmdbId, type])
+}
