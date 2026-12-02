@@ -341,6 +341,34 @@ describe('navigation SeenFlix', () => {
     expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Interstellar'])
   })
 
+  it('garde la carte restante affichée pendant le retrait d’un favori', async () => {
+    restoreSession()
+    savedFavorites = [
+      { id: 1, tmdbId: 1, type: 'movie' },
+      { id: 2, tmdbId: 1, type: 'tv' },
+    ]
+    const { wrapper } = await openPage('/favorite')
+    const remainingCard = wrapper.findAll('.movie-card')[1].element
+    const fetchResponse = fetch.getMockImplementation()
+    let finishDelete
+    fetch.mockImplementation((url, options) => options?.method === 'DELETE'
+      ? new Promise((resolve) => {
+        finishDelete = () => resolve(fetchResponse(url, options))
+      })
+      : fetchResponse(url, options),
+    )
+
+    await wrapper.get('button[aria-label="Retirer Interstellar de ma liste"]').trigger('click')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.findAll('.movie-card')[1].element).toBe(remainingCard)
+
+    finishDelete()
+    await flushPromises()
+    expect(wrapper.findAll('.movie-card')).toHaveLength(1)
+    expect(wrapper.get('.movie-card').element).toBe(remainingCard)
+    expect(wrapper.get('.movie-card h3').text()).toBe('Breaking Bad')
+  })
+
   it('affiche une fiche de série en accès direct et signale un identifiant inconnu', async () => {
     const { router, wrapper } = await openPage('/series/1')
     expect(wrapper.get('main h1').text()).toBe('Breaking Bad')
