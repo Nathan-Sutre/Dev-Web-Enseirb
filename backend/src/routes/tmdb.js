@@ -74,4 +74,26 @@ async function getDetails(type, id) {
     return response.json();
 }
 
-export { getMovies, getSeries, getDetails };
+async function getGenres(type) {
+    const response = await fetch(
+        `https://api.themoviedb.org/3/genre/${type}/list?language=fr-FR`,
+        {
+            headers: {
+                Authorization: `Bearer ${process.env.TMDB_TOKEN}`,
+                Accept: 'application/json',
+            },
+        },
+    );
+
+    if (!response.ok) {
+        throw new Error(`TMDB a répondu avec le statut ${response.status}`);
+    }
+
+    const data = await response.json();
+    if (!Array.isArray(data.genres)) {
+        throw new Error('Liste des genres TMDB invalide.');
+    }
+    return data;
+}
+
+export { getMovies, getSeries, getDetails, getGenres };

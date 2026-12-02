@@ -12,6 +12,7 @@ let moviePages = 3;
 let seriesPages = 7;
 let emptyPage = false;
 let failPage = false;
+let failGenres = false;
 let requests = [];
 
 function pageResults(items, page) {
@@ -39,6 +40,14 @@ before(async () => {
                 results: totalPages === 0 || (page > 1 && emptyPage) ? [] : pageResults(items, page),
             });
         }
+        if (parsed.pathname === '/3/genre/movie/list' || parsed.pathname === '/3/genre/tv/list') {
+            assert.equal(parsed.searchParams.get('language'), 'fr-FR');
+            if (failGenres) {
+                return Response.json({ status_message: 'Unavailable' }, { status: 503 });
+            }
+            const name = parsed.pathname.includes('/movie/') ? 'Science-Fiction' : 'Science-Fiction & Fantastique';
+            return Response.json({ genres: [{ id: 123, name }] });
+        }
         if (parsed.pathname === '/3/movie/999' || parsed.pathname === '/3/tv/999') {
             assert.equal(parsed.searchParams.get('language'), 'fr-FR');
             return Response.json({ id: 999, detail: true });
@@ -60,6 +69,21 @@ before(async () => {
 after(async () => {
     globalThis.fetch = originalFetch;
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+});
+
+test('les genres sont récupérés auprès de TMDB pour chaque type', async () => {
+    for (const [type, name] of [['films', 'Science-Fiction'], ['series', 'Science-Fiction & Fantastique']]) {
+        const response = await originalFetch(`${baseUrl}/genres/${type}`);
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { genres: [{ id: 123, name }] });
+    }
+    assert.equal((await originalFetch(`${baseUrl}/genres/inconnu`)).status, 400);
+    try {
+        failGenres = true;
+        assert.equal((await originalFetch(`${baseUrl}/genres/films`)).status, 502);
+    } finally {
+        failGenres = false;
+    }
 });
 
 test('les listes conservent les réponses TMDB', async () => {
