@@ -12,3 +12,4 @@ backend/generated/
 
 # package-lock.json
 package-lock.json
+backend/.env
