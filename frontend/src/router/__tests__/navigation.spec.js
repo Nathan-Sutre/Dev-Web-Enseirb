@@ -29,6 +29,8 @@ beforeEach(() => {
       '/catalog/random': movie,
       '/films/random/10': [movie],
       '/series/random/10': series,
+      '/genres/films': { genres: [{ id: 878, name: 'Science-fiction' }] },
+      '/genres/series': { genres: [{ id: 18, name: 'Drame' }, { id: 10765, name: 'Science-fiction' }] },
       '/films/1': movie,
       '/series/1': series[0],
       '/series/2': series[1],
@@ -77,7 +79,11 @@ describe('navigation SeenFlix', () => {
   it('ne laisse pas une ancienne réponse écraser le catalogue après navigation', async () => {
     let resolveMovies
     fetch.mockImplementation((url) => new Promise((resolve) => {
-      if (new URL(url).pathname === '/films') resolveMovies = resolve
+      const path = new URL(url).pathname
+      if (path === '/films') resolveMovies = resolve
+      else if (path === '/genres/series') resolve({ ok: true, json: async () => ({
+        genres: [{ id: 18, name: 'Drame' }, { id: 10765, name: 'Science-fiction' }],
+      }) })
       else resolve({ ok: true, json: async () => series })
     }))
     const { router, wrapper } = await openPage('/films')

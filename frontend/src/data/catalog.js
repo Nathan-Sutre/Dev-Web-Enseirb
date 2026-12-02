@@ -1,17 +1,6 @@
 const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '')
 const cachedRequests = new Map()
 
-const genres = {
-  12: 'Aventure', 14: 'Fantastique', 16: 'Animation', 18: 'Drame',
-  27: 'Horreur', 28: 'Action', 35: 'Comédie', 36: 'Histoire',
-  37: 'Western', 53: 'Thriller', 80: 'Crime', 99: 'Documentaire',
-  878: 'Science-fiction', 9648: 'Mystère', 10402: 'Musique',
-  10749: 'Romance', 10751: 'Familial', 10752: 'Guerre', 10770: 'Téléfilm',
-  10759: 'Action et aventure', 10762: 'Enfants', 10763: 'Actualités',
-  10764: 'Télé-réalité', 10765: 'Science-fiction', 10766: 'Feuilleton',
-  10767: 'Talk-show', 10768: 'Guerre et politique',
-}
-
 async function request(path) {
   const response = await fetch(`${apiUrl}${path}`, { cache: 'no-store' })
   if (!response.ok) {
@@ -22,15 +11,19 @@ async function request(path) {
   return response.json()
 }
 
-function normalizeMedia(item, type) {
+function normalizeMedia(item, type, genres = new Map()) {
   const date = type === 'series' ? item.first_air_date : item.release_date
-  const genre = item.genres?.[0]?.name || genres[item.genre_ids?.[0]] || 'Genre non renseigné'
+  const genreId = item.genre_ids?.[0]
+  const genre = item.genres?.[0]?.name || genres.get(genreId)
+  if (!genre && genreId != null) {
+    throw new Error(`Genre TMDB inconnu : ${genreId}.`)
+  }
   return {
     id: item.id,
     type,
     title: type === 'series' ? item.name : item.title,
     year: date?.slice(0, 4) || 'Année non renseignée',
-    genre,
+    genre: genre || 'Genre non renseigné',
     duration: type === 'series'
       ? (item.number_of_seasons ? `${item.number_of_seasons} saison(s)` : '')
       : (item.runtime ? `${Math.floor(item.runtime / 60)} h ${String(item.runtime % 60).padStart(2, '0')}` : ''),
@@ -41,12 +34,13 @@ function normalizeMedia(item, type) {
   }
 }
 
-function normalizeList(data, type) {
+async function normalizeList(data, type) {
   const items = Array.isArray(data) ? data : data?.results
   if (!Array.isArray(items)) {
     throw new Error('Le backend a renvoyé une liste de titres invalide.')
   }
-  return items.map((item) => normalizeMedia(item, type))
+  const genres = await genresForItems(items, type)
+  return items.map((item) => normalizeMedia(item, type, genres))
 }
 
 function getCached(path, normalize) {
@@ -62,6 +56,30 @@ function getCached(path, normalize) {
   return cachedRequests.get(path)
 }
 
+function getGenres(type) {
+  const path = type === 'series' ? '/genres/series' : '/genres/films'
+  return getCached(path, (data) => {
+    if (!Array.isArray(data?.genres) || data.genres.some((genre) =>
+      !Number.isInteger(genre?.id) || typeof genre.name !== 'string' || !genre.name,
+    )) {
+      throw new Error('Le backend a renvoyé une liste de genres invalide.')
+    }
+    return new Map(data.genres.map((genre) => [genre.id, genre.name]))
+  })
+}
+
+async function genresForItems(items, type) {
+  if (items.some((item) => !item.genres?.[0]?.name && item.genre_ids?.length)) {
+    return getGenres(type)
+  }
+  return new Map()
+}
+
+async function normalizeSingle(item, type) {
+  const genres = await genresForItems([item], type)
+  return normalizeMedia(item, type, genres)
+}
+
 export async function getMovies() {
   return getCached('/films', (data) => normalizeList(data, 'movie'))
 }
@@ -71,20 +89,24 @@ export async function getSeries() {
 }
 
 export async function getCatalog() {
-  return getCached('/catalog', (data) => [
-    ...normalizeList(data.movies, 'movie'), ...normalizeList(data.series, 'series'),
-  ])
+  return getCached('/catalog', async (data) => {
+    const [movies, series] = await Promise.all([
+      normalizeList(data.movies, 'movie'),
+      normalizeList(data.series, 'series'),
+    ])
+    return [...movies, ...series]
+  })
 }
 
 export async function getMedia(id, isSeries = false) {
   const type = isSeries ? 'series' : 'movie'
   const path = isSeries ? '/series' : '/films'
-  return getCached(`${path}/${encodeURIComponent(id)}`, (item) => normalizeMedia(item, type))
+  return getCached(`${path}/${encodeURIComponent(id)}`, (item) => normalizeSingle(item, type))
 }
 
 export async function getRandomMedia() {
   return getCached('/catalog/random', (item) =>
-    normalizeMedia(item, item.media_type === 'tv' || item.name ? 'series' : 'movie'),
+    normalizeSingle(item, item.media_type === 'tv' || item.name ? 'series' : 'movie'),
   )
 }
 
