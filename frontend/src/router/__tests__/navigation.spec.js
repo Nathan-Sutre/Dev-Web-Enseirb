@@ -18,10 +18,12 @@ const series = [
 ]
 let seriesCatalog
 let savedFavorites
+let savedComments
 
 beforeEach(() => {
   seriesCatalog = series
   savedFavorites = []
+  savedComments = []
   sessionStorage.clear()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn(async (url, options) => {
@@ -30,6 +32,18 @@ beforeEach(() => {
     if (path.startsWith('/me/favorites')) {
       if (options.headers.Authorization !== 'Bearer test-access-token') {
         return { ok: false, status: 401 }
+      }
+      if (path.includes('/reviews/')) {
+        return { ok: true, json: async () => ({ comments: savedComments }) }
+      }
+      if (path.endsWith('/comment')) {
+        const favoriteId = Number(path.split('/').at(-2))
+        const favorite = savedFavorites.find((record) => record.id === favoriteId)
+        if (!favorite || !options.method || !['POST', 'PUT'].includes(options.method)) {
+          return { ok: false, status: 404 }
+        }
+        Object.assign(favorite, JSON.parse(options.body))
+        return { ok: true, json: async () => ({ comment: favorite.comment, rating: favorite.rating }) }
       }
       if (options.method === 'POST') {
         const favorite = { id: savedFavorites.length + 1, ...JSON.parse(options.body) }
@@ -319,6 +333,46 @@ describe('navigation SeenFlix', () => {
     expect(wrapper.get('main a[href="/films"]').text()).toBe('Voir tous les films')
   })
 
+  it('permet de créer et modifier un commentaire depuis les favoris avec le jeton utilisateur', async () => {
+    restoreSession()
+    savedFavorites = [{ id: 1, tmdbId: 1, type: 'movie', comment: null }]
+    const { wrapper } = await openPage('/favorite')
+
+    const commentButton = wrapper.get('button[aria-label="Ajouter un commentaire pour Interstellar"]')
+    await commentButton.trigger('click')
+    const textarea = wrapper.get('#comment-message')
+    await textarea.setValue('Très bon film')
+    await wrapper.get('#comment-rating').setValue('5')
+    await wrapper.get('.comment-form button[type="submit"]').trigger('submit')
+    await flushPromises()
+
+    expect(savedFavorites[0].comment).toBe('Très bon film')
+    expect(savedFavorites[0].rating).toBe(5)
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/me\/favorites\/1\/comment$/),
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer test-access-token' }),
+        body: JSON.stringify({ comment: 'Très bon film', rating: 5 }),
+      }),
+    )
+    expect(wrapper.get('.favorite-comment p').text()).toContain('Très bon film')
+    expect(wrapper.get('.favorite-comment p').text()).toContain('5/5')
+
+    await wrapper.get('button[aria-label="Modifier le commentaire pour Interstellar"]').trigger('click')
+    await wrapper.get('#comment-message').setValue('Excellent')
+    await wrapper.get('#comment-rating').setValue('4')
+    await wrapper.get('.comment-form button[type="submit"]').trigger('submit')
+    await flushPromises()
+
+    expect(savedFavorites[0].comment).toBe('Excellent')
+    expect(savedFavorites[0].rating).toBe(4)
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/me\/favorites\/1\/comment$/),
+      expect.objectContaining({ method: 'PUT' }),
+    )
+  })
+
   it('filtre les films et les séries favoris qui partagent un identifiant', async () => {
     restoreSession()
     const { router, wrapper } = await openPage('/home')
@@ -382,5 +436,30 @@ describe('navigation SeenFlix', () => {
     await router.push('/series/inconnue')
     await flushPromises()
     expect(wrapper.get('main h1').text()).toBe('Série introuvable')
+  })
+
+  it('réserve la lecture des commentaires aux utilisateurs authentifiés', async () => {
+    const anonymous = await openPage('/films/1')
+    expect(anonymous.wrapper.get('.reviews-section').text()).toContain(
+      'Connectez-vous pour consulter les commentaires.',
+    )
+    expect(fetch.mock.calls.some(([url]) => new URL(url).pathname.includes('/reviews/'))).toBe(false)
+
+    restoreSession()
+    savedComments = [
+      { comment: 'À voir absolument', rating: 5, createdAt: '2026-12-02 12:00:00' },
+      { comment: 'Très bon film', rating: 4, createdAt: '2026-12-01 12:00:00' },
+    ]
+    const authenticated = await openPage('/films/1')
+    expect(authenticated.wrapper.findAll('.review-list li')).toHaveLength(2)
+    expect(authenticated.wrapper.get('.reviews-section').text()).toContain('À voir absolument')
+    expect(authenticated.wrapper.get('.reviews-section').text()).toContain('4/5')
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/me\/favorites\/reviews\/movie\/1$/),
+      expect.objectContaining({
+        cache: 'no-store',
+        headers: expect.objectContaining({ Authorization: 'Bearer test-access-token' }),
+      }),
+    )
   })
 })

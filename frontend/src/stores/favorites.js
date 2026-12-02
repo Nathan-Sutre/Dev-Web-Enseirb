@@ -9,6 +9,7 @@ export const useFavoritesStore = defineStore('favorites', () => {
   const records = ref([])
   const error = ref('')
   const pending = ref(false)
+  const commentPending = ref(false)
   const loaded = ref(false)
   const loading = computed(() => pending.value && !loaded.value)
   const account = computed(() => auth.isLoggedIn ? auth.user : null)
@@ -23,6 +24,11 @@ export const useFavoritesStore = defineStore('favorites', () => {
 
   function has(id, type = 'movie') {
     return ids.value.includes(favoriteKey(id, type))
+  }
+
+  function getFavorite(id, type = 'movie') {
+    const apiType = type === 'series' ? 'tv' : type
+    return records.value.find((record) => record.tmdbId === id && record.type === apiType)
   }
 
   async function runRequest(request) {
@@ -92,13 +98,66 @@ export const useFavoritesStore = defineStore('favorites', () => {
     })
   }
 
+  async function saveComment(id, type, comment, rating) {
+    const user = account.value
+    const favorite = getFavorite(id, type)
+    const value = typeof comment === 'string' ? comment.trim() : ''
+
+    if (!user) {
+      error.value = 'Connectez-vous pour écrire un commentaire.'
+      return false
+    }
+    if (!favorite) {
+      error.value = 'Ajoutez ce titre à vos favoris avant de le commenter.'
+      return false
+    }
+    if (!value) {
+      error.value = 'Le commentaire ne peut pas être vide.'
+      return false
+    }
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      error.value = 'Choisissez une note entre 1 et 5.'
+      return false
+    }
+    if (commentPending.value) return false
+
+    commentPending.value = true
+    error.value = ''
+    try {
+      const response = await auth.authenticatedFetch(`${favoritesUrl}/${favorite.id}/comment`, {
+        method: favorite.comment ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ comment: value, rating }),
+      })
+      if (!response.ok) {
+        throw new Error(`Impossible d’enregistrer le commentaire (HTTP ${response.status})`)
+      }
+
+      const data = await response.json()
+      if (typeof data?.comment !== 'string' || !Number.isFinite(data.rating)) {
+        throw new Error('Le serveur a renvoyé un avis invalide.')
+      }
+      if (account.value === user) {
+        favorite.comment = data.comment
+        favorite.rating = data.rating
+      }
+      return account.value === user
+    } catch (cause) {
+      if (account.value === user) error.value = cause.message
+      return false
+    } finally {
+      if (account.value === user) commentPending.value = false
+    }
+  }
+
   watch(account, (user) => {
     records.value = []
     error.value = ''
     pending.value = false
+    commentPending.value = false
     loaded.value = false
     if (user) void runRequest(fetchFavorites)
   }, { immediate: true, flush: 'sync' })
 
-  return { ids, error, pending, loading, has, toggle }
+  return { ids, error, pending, commentPending, loading, has, getFavorite, toggle, saveComment }
 })
