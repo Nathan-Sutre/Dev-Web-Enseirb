@@ -6,6 +6,7 @@ import cors from 'cors';
 import bodyParser from 'body-parser';
 import express from 'express';
 import 'dotenv/config';
+import favoritesRoutes from './src/routes/favorites.js';
 
 // Initialisation serveur
 const app = express();
@@ -28,6 +29,9 @@ app.get("/", (req, res) => {
 // Routes Auth
 app.use('/auth', authRoutes);
 app.use('/', catalogRoutes);
+
+// Routes Favorites
+app.use('/me/favorites', favoritesRoutes);
 
 /* Démarrage BDD et serveur */
 app.listen(port, () =>
