@@ -66,6 +66,9 @@ paths:
         - Films
         - Retrieve data from TMDB
       summary: Récupérer la liste des films
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/SearchQuery'
       responses:
         '200':
           description: Liste des films
@@ -110,6 +113,9 @@ paths:
         - Séries
         - Retrieve data from TMDB
       summary: Récupérer la liste des séries
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/SearchQuery'
       responses:
         '200':
           description: Liste des séries
@@ -309,6 +315,22 @@ paths:
           description: Refresh token invalide ou expiré
 
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Page TMDB à récupérer.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 1
+    SearchQuery:
+      name: q
+      in: query
+      description: Recherche par titre auprès de TMDB.
+      schema:
+        type: string
   schemas:
     GenreList:
       type: object

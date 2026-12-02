@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-let getCatalog, getMedia, getMovies, getRandomMedia, getRandomMovies, getRandomSeries, getSeries
+let getCatalog, getCatalogPage, getMedia, getMovies, getRandomMedia, getRandomMovies, getRandomSeries, getSeries
 
 beforeEach(async () => {
   vi.resetModules()
-  ;({ getCatalog, getMedia, getMovies, getRandomMedia, getRandomMovies, getRandomSeries, getSeries } = await import('../catalog'))
+  ;({ getCatalog, getCatalogPage, getMedia, getMovies, getRandomMedia, getRandomMovies, getRandomSeries, getSeries } = await import('../catalog'))
 })
 
 afterEach(() => vi.unstubAllGlobals())
@@ -178,6 +178,41 @@ describe('API du catalogue', () => {
     await reloaded.getMovies()
     await reloaded.getSeries()
     expect(fetch).toHaveBeenCalledTimes(7)
+  })
+
+  it('met en cache chaque page et recherche séparément avec les genres TMDB', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const parsed = new URL(url)
+      const data = parsed.pathname === '/genres/films'
+        ? { genres: [{ id: 42, name: 'Genre TMDB' }] }
+        : {
+            total_pages: 700,
+            results: [{ id: Number(parsed.searchParams.get('page')), title: parsed.searchParams.get('q'), genre_ids: [42] }],
+          }
+      return { ok: true, json: async () => data }
+    }))
+
+    const first = await getCatalogPage(false, 1, 'film & série')
+    expect(first).toMatchObject({ totalPages: 500, items: [{ id: 1, title: 'film & série', genre: 'Genre TMDB' }] })
+    expect(await getCatalogPage(false, 1, 'film & série')).toEqual(first)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(await getCatalogPage(false, 2, 'film & série')).toMatchObject({ items: [{ id: 2 }] })
+    expect(await getMovies(2, 'film & série')).toMatchObject([{ id: 2 }])
+    await getCatalogPage(false, 1, 'autre')
+    expect(fetch).toHaveBeenCalledTimes(4)
+
+    vi.resetModules()
+    const reloaded = await import('../catalog')
+    await reloaded.getCatalogPage(false, 1, 'film & série')
+    expect(fetch).toHaveBeenCalledTimes(6)
+  })
+
+  it('signale une pagination invalide et permet une nouvelle tentative', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ results: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ total_pages: 0, results: [] }) }))
+    await expect(getCatalogPage(false, 1, '')).rejects.toThrow('nombre de pages invalide')
+    expect(await getCatalogPage(false, 1, '')).toEqual({ items: [], totalPages: 0 })
   })
 
   it('refuse une liste mal formée au lieu de la remplacer silencieusement', async () => {

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import CatalogFilters from './CatalogFilters.vue'
-import { getCatalog, getMovies, getRandomMovies, getRandomSeries, getSeries } from '../data/catalog'
+import { getCatalog, getCatalogPage, getRandomMovies, getRandomSeries } from '../data/catalog'
 import { useFavoritesStore } from '../stores/favorites'
 
 const props = defineProps({
@@ -21,17 +21,38 @@ const media = ref([])
 const loading = ref(true)
 const error = ref('')
 
-watch(() => [props.mixed, props.isSeries, props.featured, props.favoritesOnly], async (_, __, onCleanup) => {
+const isFilmCatalog = computed(() => !props.mixed && !props.isSeries)
+const filmQuery = computed(() => isFilmCatalog.value ? search.value.trim() : '')
+const isSerieCatalog = computed(() => !props.mixed && props.isSeries)
+const serieQuery = computed(() => isSerieCatalog.value ? search.value.trim() : '')
+
+const page = ref(1)
+const totalPages = ref(1)
+watch([filmQuery, serieQuery, () => props.isSeries], () => {
+  page.value = 1
+})
+
+watch(() => [props.mixed, props.isSeries, props.featured, props.favoritesOnly, filmQuery.value, serieQuery.value, page.value], async (_, __, onCleanup) => {
   let active = true
   onCleanup(() => { active = false })
   loading.value = true
   error.value = ''
   media.value = []
   try {
-    const items = props.featured && props.mixed && !props.favoritesOnly
-      ? (await Promise.all([getRandomMovies(), getRandomSeries()])).flat()
-      : await (props.mixed ? getCatalog() : props.isSeries ? getSeries() : getMovies())
-    if (active) media.value = items
+    if (props.mixed) {
+      const items = props.featured && !props.favoritesOnly
+        ? (await Promise.all([getRandomMovies(), getRandomSeries()])).flat()
+        : await getCatalog()
+      if (active) media.value = items
+    } else {
+      const query = props.isSeries ? serieQuery.value : filmQuery.value
+      const result = await getCatalogPage(props.isSeries, page.value, query)
+
+      if (active) {
+        media.value = result.items
+        totalPages.value = result.totalPages
+      }
+    }
   } catch (cause) {
     if (active) error.value = cause.message
   } finally {
@@ -50,7 +71,7 @@ const resultLabel = computed(() => {
 const filteredMedia = computed(() => {
   const query = search.value.trim().toLocaleLowerCase('fr')
   return media.value.filter((item) =>
-    item.title.toLocaleLowerCase('fr').includes(query) &&
+    (isFilmCatalog.value || isSerieCatalog.value || item.title.toLocaleLowerCase('fr').includes(query)) &&
     (!props.mixed || type.value === 'all' || item.type === type.value) &&
     (genre.value === 'Tous' || item.genre === genre.value) &&
     (!props.favoritesOnly || favorites.has(item.id, item.type)),
@@ -126,6 +147,17 @@ function resetFilters() {
         <button class="secondary-button" @click="resetFilters">Réinitialiser les filtres</button>
       </template>
     </div>
+    <nav v-if="!mixed && !error && totalPages > 1" aria-label="Pagination">
+      <button type="button" :disabled="loading || page <= 1" @click="page--">
+        Précédent
+      </button>
+
+      <span>Page {{ page }} sur {{ totalPages }}</span>
+
+      <button type="button" :disabled="loading || page >= totalPages" @click="page++">
+        Suivant
+      </button>
+    </nav>
   </section>
 </template>
 

@@ -21,7 +21,8 @@ beforeEach(() => {
   sessionStorage.clear()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn(async (url) => {
-    const path = new URL(url).pathname
+    const parsed = new URL(url)
+    const path = parsed.pathname
     const data = {
       '/films': [movie],
       '/series': series,
@@ -35,10 +36,14 @@ beforeEach(() => {
       '/series/1': series[0],
       '/series/2': series[1],
     }[path]
+    const paged = parsed.searchParams.has('page') && (path === '/films' || path === '/series')
+    const filtered = paged && parsed.searchParams.get('q')
+      ? data.filter((item) => (item.title || item.name).toLowerCase().includes(parsed.searchParams.get('q').toLowerCase()))
+      : data
     return {
       ok: data !== undefined,
       status: data === undefined ? 404 : 200,
-      json: async () => data,
+      json: async () => paged ? { results: filtered, total_pages: 2 } : data,
     }
   }))
 })
@@ -84,13 +89,13 @@ describe('navigation SeenFlix', () => {
       else if (path === '/genres/series') resolve({ ok: true, json: async () => ({
         genres: [{ id: 18, name: 'Drame' }, { id: 10765, name: 'Science-fiction' }],
       }) })
-      else resolve({ ok: true, json: async () => series })
+      else resolve({ ok: true, json: async () => ({ results: series, total_pages: 2 }) })
     }))
     const { router, wrapper } = await openPage('/films')
     expect(wrapper.get('[role="status"]').text()).toContain('Chargement')
     await router.push('/series')
     await flushPromises()
-    resolveMovies({ ok: true, json: async () => [movie] })
+    resolveMovies({ ok: true, json: async () => ({ results: [movie], total_pages: 2 }) })
     await flushPromises()
     expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual([
       'Breaking Bad', 'Stranger Things',
@@ -130,6 +135,28 @@ describe('navigation SeenFlix', () => {
     await flushPromises()
     expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(seriesTitles)
     expect(listCalls()).toHaveLength(initialCalls)
+  })
+
+  it('navigue entre les pages et lance la recherche sur la première page', async () => {
+    const { wrapper } = await openPage('/series')
+    const pagination = wrapper.get('[aria-label="Pagination"]')
+    expect(pagination.text()).toContain('Page 1 sur 2')
+    await pagination.get('button:last-child').trigger('click')
+    await flushPromises()
+    expect(pagination.text()).toContain('Page 2 sur 2')
+    expect(fetch.mock.calls.some(([url]) => {
+      const parsed = new URL(url)
+      return parsed.pathname === '/series' && parsed.searchParams.get('page') === '2'
+    })).toBe(true)
+
+    await wrapper.get('input[type="search"]').setValue('Breaking')
+    await flushPromises()
+    expect(pagination.text()).toContain('Page 1 sur 2')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Breaking Bad'])
+    expect(fetch.mock.calls.some(([url]) => {
+      const parsed = new URL(url)
+      return parsed.pathname === '/series' && parsed.searchParams.get('page') === '1' && parsed.searchParams.get('q') === 'Breaking'
+    })).toBe(true)
   })
 
   it('combine les filtres du catalogue Découvrir et ouvre la bonne fiche de série', async () => {

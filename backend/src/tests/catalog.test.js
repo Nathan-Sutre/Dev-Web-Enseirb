@@ -25,10 +25,11 @@ before(async () => {
         if (parsed.hostname !== 'api.themoviedb.org') {
             return originalFetch(url, options);
         }
-        if (parsed.pathname === '/3/discover/movie' || parsed.pathname === '/3/discover/tv') {
+        if (['/3/discover/movie', '/3/discover/tv', '/3/search/movie', '/3/search/tv'].includes(parsed.pathname)) {
             const isMovie = parsed.pathname.endsWith('/movie');
             const page = Number(parsed.searchParams.get('page'));
-            requests.push({ type: isMovie ? 'movie' : 'tv', page });
+            const query = parsed.searchParams.get('query');
+            requests.push({ type: isMovie ? 'movie' : 'tv', page, ...(query ? { query } : {}) });
             if (page > 1 && failPage) {
                 return Response.json({ status_message: 'Unavailable' }, { status: 503 });
             }
@@ -96,6 +97,19 @@ test('les listes conservent les réponses TMDB', async () => {
         movies: { page: 1, total_pages: 3, results: movies },
         series: { page: 1, total_pages: 7, results: series },
     });
+});
+
+test('pagination et recherche sont transmises à TMDB et les paramètres invalides sont refusés', async () => {
+    for (const [path, type] of [['films', 'movie'], ['series', 'tv']]) {
+        requests = [];
+        const response = await originalFetch(`${baseUrl}/${path}?page=2&q=film%20test`);
+        assert.equal(response.status, 200);
+        assert.equal((await response.json()).page, 2);
+        assert.deepEqual(requests, [{ type, page: 2, query: 'film test' }]);
+        for (const query of ['page=0', 'page=501', 'page=1.5', 'page%5Bx%5D=1', 'q%5Bx%5D=test']) {
+            assert.equal((await originalFetch(`${baseUrl}/${path}?${query}`)).status, 400);
+        }
+    }
 });
 
 test('dix tirages choisissent chacun une page et un élément', async (t) => {

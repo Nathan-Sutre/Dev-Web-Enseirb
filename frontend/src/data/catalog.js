@@ -80,11 +80,13 @@ async function normalizeSingle(item, type) {
   return normalizeMedia(item, type, genres)
 }
 
-export async function getMovies() {
+export async function getMovies(page = 1, query = '') {
+  if (page !== 1 || query) return (await getCatalogPage(false, page, query)).items
   return getCached('/films', (data) => normalizeList(data, 'movie'))
 }
 
-export async function getSeries() {
+export async function getSeries(page = 1, query = '') {
+  if (page !== 1 || query) return (await getCatalogPage(true, page, query)).items
   return getCached('/series', (data) => normalizeList(data, 'series'))
 }
 
@@ -95,6 +97,21 @@ export async function getCatalog() {
       normalizeList(data.series, 'series'),
     ])
     return [...movies, ...series]
+  })
+}
+
+export async function getCatalogPage(isSeries, page = 1, query = '') {
+  const path = isSeries ? '/series' : '/films'
+  const type = isSeries ? 'series' : 'movie'
+  const params = new URLSearchParams({ page: String(page), q: query })
+  return getCached(`${path}?${params}`, async (data) => {
+    if (!Number.isSafeInteger(data?.total_pages) || data.total_pages < 0) {
+      throw new Error('Le backend a renvoyé un nombre de pages invalide.')
+    }
+    return {
+      items: await normalizeList(data, type),
+      totalPages: Math.min(data.total_pages, 500),
+    }
   })
 }
 
