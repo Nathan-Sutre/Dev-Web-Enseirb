@@ -48,12 +48,16 @@ function normalizeList(data, type) {
   return items.map((item) => normalizeMedia(item, type))
 }
 
-export async function getMovies() {
-  return normalizeList(await request('/films'), 'movie')
+export async function getMovies(page = 1, query = '') {
+  if (page === 1 && !query) return normalizeList(await request('/films'), 'movie')
+  const params = new URLSearchParams({ page, q: query })
+  return normalizeList(await request(`/films?${params}`), 'movie')
 }
 
-export async function getSeries() {
-  return normalizeList(await request('/series'), 'series')
+export async function getSeries(page = 1, query = '') {
+  if (page === 1 && !query) return normalizeList(await request('/series'), 'series')
+  const params = new URLSearchParams({ page, q: query })
+  return normalizeList(await request(`/series?${params}`), 'series')
 }
 
 export async function getCatalog() {

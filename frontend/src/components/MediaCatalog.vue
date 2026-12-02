@@ -21,14 +21,20 @@ const media = ref([])
 const loading = ref(true)
 const error = ref('')
 
-watch(() => [props.mixed, props.isSeries], async (_, __, onCleanup) => {
+// faire réagir le watch à la saisie
+const isFilmCatalog = computed(() => !props.mixed && !props.isSeries)
+const filmQuery = computed(() => isFilmCatalog.value ? search.value.trim() : '')
+const isSerieCatalog = computed(() => !props.mixed && props.isSeries)
+const SerieQuery = computed(() => isSerieCatalog.value ? search.value.trim() : '')
+
+watch(() => [props.mixed, props.isSeries, filmQuery.value, SerieQuery.value], async (_, __, onCleanup) => {
   let active = true
   onCleanup(() => { active = false })
   loading.value = true
   error.value = ''
   media.value = []
   try {
-    const items = await (props.mixed ? getCatalog() : props.isSeries ? getSeries() : getMovies())
+    const items = await (props.mixed ? getCatalog() : props.isSeries ? getSeries(1, SerieQuery.value) : getMovies(1, filmQuery.value)) // renvoie la 1ère page des résultats correspondants
     if (active) media.value = items
   } catch (cause) {
     if (active) error.value = cause.message
@@ -48,7 +54,7 @@ const resultLabel = computed(() => {
 const filteredMedia = computed(() => {
   const query = search.value.trim().toLocaleLowerCase('fr')
   return media.value.filter((item) =>
-    item.title.toLocaleLowerCase('fr').includes(query) &&
+    (isFilmCatalog.value || isSerieCatalog.value || item.title.toLocaleLowerCase('fr').includes(query)) &&
     (!props.mixed || type.value === 'all' || item.type === type.value) &&
     (genre.value === 'Tous' || item.genre === genre.value) &&
     (!props.favoritesOnly || favorites.has(item.id, item.type)),

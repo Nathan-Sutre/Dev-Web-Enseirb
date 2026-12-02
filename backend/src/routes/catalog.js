@@ -4,9 +4,16 @@ import { getMovies, getSeries } from './tmdb.js';
 const router = express.Router();
 
 router.get('/films', async (req, res) => {
-    const { page = '1', q = ''} = req.query;
+    const { page: pageParam = '1', q = '' } = req.query;
+    const page = Number(pageParam);
     try {
-        const films = await getMovies('movie', Number(page), q.trim());
+        if (typeof pageParam !== 'string' || !Number.isInteger(page) || page < 1 || page > 500) {
+            return res.status(400).json({ message: 'La page doit être un entier entre 1 et 500.' });
+        }
+        if (typeof q !== 'string') {
+            return res.status(400).json({ message: 'La recherche doit être une chaîne de caractères.' });
+        }
+        const films = await getMovies('movie', page, q.trim());
         res.status(200).json(films);
     } catch (error) {
         console.error(error.message);
@@ -15,9 +22,16 @@ router.get('/films', async (req, res) => {
 });
 
 router.get('/series', async (req, res) => {
-    const { page = '1', q = ''} = req.query;
+    const { page: pageParam = '1', q = '' } = req.query;
+    const page = Number(pageParam);
     try {
-        const series = await getSeries('tv', Number(page), q.trim());
+        if (typeof pageParam !== 'string' || !Number.isInteger(page) || page < 1 || page > 500) {
+            return res.status(400).json({ message: 'La page doit être un entier entre 1 et 500.' });
+        }
+        if (typeof q !== 'string') {
+            return res.status(400).json({ message: 'La recherche doit être une chaîne de caractères.' });
+        }
+        const series = await getSeries('tv', page, q.trim());
         res.status(200).json(series);
     } catch (error) {
         console.error(error.message);
