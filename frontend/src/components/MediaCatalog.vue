@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import CatalogFilters from './CatalogFilters.vue'
-import { getCatalog, getDisplayCatalogPage, getRandomMovies, getRandomSeries } from '../data/catalog'
+import { getCatalog, getDisplayCatalogPage, getMedia, getRandomMovies, getRandomSeries } from '../data/catalog'
 import { useFavoritesStore } from '../stores/favorites'
 
 const props = defineProps({
@@ -33,15 +33,29 @@ watch([filmQuery, serieQuery, () => props.isSeries], () => {
   page.value = 1
 })
 
-watch(() => [props.mixed, props.isSeries, props.featured, props.favoritesOnly, filmQuery.value, serieQuery.value, page.value], async (_, __, onCleanup) => {
+watch([
+  () => props.mixed,
+  () => props.isSeries,
+  () => props.featured,
+  () => props.favoritesOnly,
+  () => props.favoritesOnly ? favorites.ids : null,
+  filmQuery,
+  serieQuery,
+  page,
+], async ([, , , favoritesOnly, favoriteIds], _, onCleanup) => {
   let active = true
   onCleanup(() => { active = false })
   loading.value = true
   error.value = ''
   media.value = []
   try {
-    if (props.mixed) {
-      if (props.featured && !props.favoritesOnly) {
+    if (favoritesOnly) {
+      const items = await Promise.all(favoriteIds.map((id) =>
+        typeof id === 'string' ? getMedia(id.slice('series:'.length), true) : getMedia(id),
+      ))
+      if (active) media.value = items
+    } else if (props.mixed) {
+      if (props.featured) {
         const [movies, series] = await Promise.all([getRandomMovies(), getRandomSeries()])
         if (active) media.value = [...movies.slice(0, 6), ...series.slice(0, 6)]
       } else {
@@ -122,7 +136,9 @@ function resetFilters() {
         {{ filteredMedia.length }} {{ resultLabel }}{{ filteredMedia.length > 1 ? 's' : '' }}
       </template>
     </CatalogFilters>
-    <p v-if="loading" role="status">Chargement du catalogue…</p>
+    <p v-if="loading || (favoritesOnly && favorites.pending)" role="status">
+      {{ favoritesOnly ? 'Chargement des favoris…' : 'Chargement du catalogue…' }}
+    </p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <div v-else-if="filteredMedia.length" class="movie-grid">
       <article v-for="(item, index) in filteredMedia" :key="`${item.type}-${item.id}-${index}`" class="movie-card">
