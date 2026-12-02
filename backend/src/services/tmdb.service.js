@@ -1,4 +1,3 @@
-
 import 'dotenv/config';
 
 async function getMovies(type, page = 1, query = '') {
