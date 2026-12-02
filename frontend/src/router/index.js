@@ -42,6 +42,11 @@ export function createAppRouter(pinia, history = createWebHistory(import.meta.en
         name: 'connexion',
         component: () => import('../views/AuthView.vue'),
       },
+      {
+        path: '/inscription',
+        name: 'inscription',
+        component: () => import('../views/AuthView.vue'),
+      }
     ],
   })
 

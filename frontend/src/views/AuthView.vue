@@ -7,7 +7,7 @@ const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 
-const inscription = ref(false)
+const inscription = ref(route.name === 'inscription')
 const email = ref('')
 const password = ref('')
 const message = ref('')
