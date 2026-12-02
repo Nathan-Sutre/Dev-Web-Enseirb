@@ -1,13 +1,11 @@
+
 import express from 'express';
+import { register } from '../controllers/auth.controller.js';
 
 const router = express.Router();
 
 // POST /auth/register
-router.post('/register', (req, res) => {
-    res.status(201).json({
-        message: "Inscription réussie"
-    });
-});
+router.post('/register', register);
 
 // POST /auth/login
 router.post('/login', (req, res) => {
