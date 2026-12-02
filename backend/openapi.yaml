@@ -4,17 +4,71 @@ info:
   version: 1.0.0
   description: API REST pour une base de données de films et séries
 
+tags:
+  - name: Authentication
+    description: Inscription, connexion et renouvellement des jetons.
+  - name: Retrieve data from TMDB
+    description: Routes utilisant les données de TMDB.
+  - name: Films
+    description: Consultation et sélection de films.
+  - name: Séries
+    description: Consultation et sélection de séries.
+  - name: Catalogue
+    description: Consultation et sélection de films et de séries.
+  - name: Statut
+    description: Vérification du serveur.
+
 paths:
   /:
     get:
+      tags:
+        - Statut
       summary: Vérifier que le serveur répond
       responses:
         '200':
           description: Succès
 
+  /genres/films:
+    get:
+      tags:
+        - Films
+        - Retrieve data from TMDB
+      summary: Récupérer les genres de films TMDB
+      responses:
+        '200':
+          description: Genres de films en français
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreList'
+        '502':
+          description: Erreur lors de la récupération auprès de TMDB
+
+  /genres/series:
+    get:
+      tags:
+        - Séries
+        - Retrieve data from TMDB
+      summary: Récupérer les genres de séries TMDB
+      responses:
+        '200':
+          description: Genres de séries en français
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreList'
+        '502':
+          description: Erreur lors de la récupération auprès de TMDB
+
   /films:
     get:
+      tags:
+        - Films
+        - Retrieve data from TMDB
       summary: Récupérer la liste des films
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/SearchQuery'
       responses:
         '200':
           description: Liste des films
@@ -27,7 +81,11 @@ paths:
 
   /films/{id}:
     get:
+      tags:
+        - Films
+        - Retrieve data from TMDB
       summary: Récupérer un film par son identifiant
+      description: Renvoie les détails du film fournis par TMDB.
       parameters:
         - name: id
           in: path
@@ -40,13 +98,24 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Work'
+                type: object
+                description: Détails du film au format TMDB.
+        '400':
+          description: Identifiant invalide
         '404':
           description: Film introuvable
+        '502':
+          description: Erreur lors de la récupération auprès de TMDB
 
   /series:
     get:
+      tags:
+        - Séries
+        - Retrieve data from TMDB
       summary: Récupérer la liste des séries
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/SearchQuery'
       responses:
         '200':
           description: Liste des séries
@@ -59,7 +128,11 @@ paths:
 
   /series/{id}:
     get:
+      tags:
+        - Séries
+        - Retrieve data from TMDB
       summary: Récupérer une série par son identifiant
+      description: Renvoie les détails de la série fournis par TMDB.
       parameters:
         - name: id
           in: path
@@ -72,12 +145,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Work'
+                type: object
+                description: Détails de la série au format TMDB.
+        '400':
+          description: Identifiant invalide
         '404':
           description: Série introuvable
+        '502':
+          description: Erreur lors de la récupération auprès de TMDB
 
   /catalog:
     get:
+      tags:
+        - Catalogue
+        - Retrieve data from TMDB
       summary: Récupérer les films et séries
       responses:
         '200':
@@ -91,17 +172,71 @@ paths:
 
   /catalog/random:
     get:
+      tags:
+        - Catalogue
+        - Retrieve data from TMDB
       summary: Récupérer un film ou une série au hasard
+      description: Choisit une page au hasard parmi les pages de films et de séries accessibles sur TMDB, puis une œuvre dans cette page. TMDB limite l'accès aux 500 premières pages de chaque catégorie.
       responses:
         '200':
           description: Film ou série choisi au hasard
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Work'
+                type: object
+                description: Film ou série au format TMDB.
+        '404':
+          description: Aucun film ou série disponible
+        '502':
+          description: Erreur lors de la récupération auprès de TMDB
+
+  /films/random/10:
+    get:
+      tags:
+        - Films
+        - Retrieve data from TMDB
+      summary: Récupérer dix films au hasard
+      description: Choisit dix fois une page accessible au hasard puis un film dans cette page. TMDB limite l'accès aux 500 premières pages. Les tirages sont indépendants et peuvent produire des doublons.
+      responses:
+        '200':
+          description: Films au format TMDB
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '502':
+          description: Erreur lors de la récupération auprès de TMDB
+        '404':
+          description: Aucun film disponible
+
+  /series/random/10:
+    get:
+      tags:
+        - Séries
+        - Retrieve data from TMDB
+      summary: Récupérer dix séries au hasard
+      description: Choisit dix fois une page accessible au hasard puis une série dans cette page. TMDB limite l'accès aux 500 premières pages. Les tirages sont indépendants et peuvent produire des doublons.
+      responses:
+        '200':
+          description: Séries au format TMDB
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '502':
+          description: Erreur lors de la récupération auprès de TMDB
+        '404':
+          description: Aucune série disponible
 
   /catalog/random/10:
     get:
+      tags:
+        - Catalogue
+        - Retrieve data from TMDB
       summary: Récupérer dix films ou séries au hasard
       responses:
         '200':
@@ -115,6 +250,8 @@ paths:
 
   /auth/register:
     post:
+      tags:
+        - Authentication
       summary: Inscription d'un nouvel utilisateur
       requestBody:
         required: true
@@ -135,6 +272,8 @@ paths:
           description: Adresse mail déjà utilisée
   /auth/login:
     post:
+      tags:
+        - Authentication
       summary: Authentification d'un utilisateur
       requestBody:
         required: true
@@ -155,6 +294,8 @@ paths:
           description: Identifiants invalides
   /auth/refresh:
     post:
+      tags:
+        - Authentication
       summary: Renouvellement de l'access token
       parameters:
         - name: X-Refresh-Token
@@ -174,7 +315,40 @@ paths:
           description: Refresh token invalide ou expiré
 
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Page TMDB à récupérer.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 1
+    SearchQuery:
+      name: q
+      in: query
+      description: Recherche par titre auprès de TMDB.
+      schema:
+        type: string
   schemas:
+    GenreList:
+      type: object
+      required:
+        - genres
+      properties:
+        genres:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
     Work:
       type: object
       required:

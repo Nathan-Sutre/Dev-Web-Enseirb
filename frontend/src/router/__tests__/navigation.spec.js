@@ -1,0 +1,326 @@
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import App from '../../App.vue'
+import { createAppRouter } from '../index'
+
+enableAutoUnmount(afterEach)
+
+const movie = {
+  id: 1, title: 'Interstellar', release_date: '2014-11-05',
+  genre_ids: [878, 18], vote_average: 8.7, poster_path: '/poster.jpg',
+  overview: 'Une expédition spatiale.',
+}
+const series = [
+  { id: 1, name: 'Breaking Bad', first_air_date: '2008-01-20', genre_ids: [18] },
+  { id: 2, name: 'Stranger Things', first_air_date: '2016-07-15', genre_ids: [10765] },
+]
+let seriesCatalog
+
+beforeEach(() => {
+  seriesCatalog = series
+  sessionStorage.clear()
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  vi.stubGlobal('fetch', vi.fn(async (url) => {
+    const parsed = new URL(url)
+    const path = parsed.pathname
+    const data = {
+      '/films': [movie],
+      '/series': seriesCatalog,
+      '/catalog': { movies: [movie], series },
+      '/catalog/random': movie,
+      '/films/random/10': [movie],
+      '/series/random/10': series,
+      '/genres/films': { genres: [{ id: 878, name: 'Science-fiction' }, { id: 18, name: 'Drame' }] },
+      '/genres/series': { genres: [{ id: 18, name: 'Drame' }, { id: 10765, name: 'Science-fiction' }] },
+      '/films/1': movie,
+      '/series/1': series[0],
+      '/series/2': series[1],
+    }[path]
+    const paged = parsed.searchParams.has('page') && (path === '/films' || path === '/series')
+    const filtered = paged && parsed.searchParams.get('q')
+      ? data.filter((item) => (item.title || item.name).toLowerCase().includes(parsed.searchParams.get('q').toLowerCase()))
+      : data
+    const offset = (Number(parsed.searchParams.get('page')) - 1) * 20
+    return {
+      ok: data !== undefined,
+      status: data === undefined ? 404 : 200,
+      json: async () => paged ? {
+        results: filtered.slice(offset, offset + 20),
+        total_pages: Math.ceil(filtered.length / 20),
+        total_results: filtered.length,
+      } : data,
+    }
+  }))
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+async function openPage(path) {
+  const pinia = createPinia()
+  const router = createAppRouter(pinia, createMemoryHistory())
+  await router.push(path)
+  const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+  await flushPromises()
+  return { router, wrapper }
+}
+
+async function follow(link) {
+  await link.trigger('click')
+  await flushPromises()
+}
+
+describe('navigation SeenFlix', () => {
+  it('signale une erreur du backend au lieu de montrer un catalogue vide', async () => {
+    fetch.mockResolvedValue({ ok: false, status: 502 })
+    const { wrapper } = await openPage('/films')
+    expect(wrapper.get('[role="alert"]').text()).toContain('502')
+    expect(wrapper.find('.empty-state').exists()).toBe(false)
+  })
+
+  it('distingue une erreur réseau sur une fiche d’un titre introuvable', async () => {
+    fetch.mockRejectedValue(new Error('Connexion au backend impossible'))
+    const { wrapper } = await openPage('/films/1')
+    expect(wrapper.get('[role="alert"]').text()).toContain('Connexion au backend impossible')
+    expect(wrapper.find('.empty-state').exists()).toBe(false)
+  })
+
+  it('ne laisse pas une ancienne réponse écraser le catalogue après navigation', async () => {
+    let resolveMovies
+    fetch.mockImplementation((url) => new Promise((resolve) => {
+      const path = new URL(url).pathname
+      if (path === '/films') resolveMovies = resolve
+      else if (path === '/genres/series') resolve({ ok: true, json: async () => ({
+        genres: [{ id: 18, name: 'Drame' }, { id: 10765, name: 'Science-fiction' }],
+      }) })
+      else resolve({ ok: true, json: async () => ({ results: series, total_pages: 2 }) })
+    }))
+    const { router, wrapper } = await openPage('/films')
+    expect(wrapper.get('[role="status"]').text()).toContain('Chargement')
+    await router.push('/series')
+    await flushPromises()
+    resolveMovies({ ok: true, json: async () => ({ results: [movie], total_pages: 2 }) })
+    await flushPromises()
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual([
+      'Breaking Bad', 'Stranger Things',
+    ])
+  })
+
+  it('conserve les sélections aléatoires lors de la navigation', async () => {
+    const { router, wrapper } = await openPage('/home')
+    const featured = wrapper.get('.hero-label').text()
+    const cards = wrapper.findAll('.movie-card h3 a').map((link) => link.text())
+    const randomCalls = () => fetch.mock.calls.filter(([url]) => new URL(url).pathname.includes('/random'))
+    expect(randomCalls()).toHaveLength(3)
+
+    await router.push('/films')
+    await flushPromises()
+    await router.push('/home')
+    await flushPromises()
+
+    expect(wrapper.get('.hero-label').text()).toBe(featured)
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(cards)
+    expect(randomCalls()).toHaveLength(3)
+  })
+
+  it('ne recharge pas les listes de films et de séries quand on y revient', async () => {
+    const { router, wrapper } = await openPage('/films')
+    const films = wrapper.findAll('.movie-card h3 a').map((link) => link.text())
+    await router.push('/series')
+    await flushPromises()
+    const seriesTitles = wrapper.findAll('.movie-card h3 a').map((link) => link.text())
+    const listCalls = () => fetch.mock.calls.filter(([url]) => ['/films', '/series'].includes(new URL(url).pathname))
+    const initialCalls = listCalls().length
+
+    await router.push('/films')
+    await flushPromises()
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(films)
+    await router.push('/series')
+    await flushPromises()
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(seriesTitles)
+    expect(listCalls()).toHaveLength(initialCalls)
+  })
+
+  it('navigue entre les pages et lance la recherche sur la première page', async () => {
+    seriesCatalog = Array.from({ length: 21 }, (_, index) => ({
+      id: index + 1,
+      name: `Saga test ${index + 1}`,
+    }))
+    const { wrapper } = await openPage('/series')
+    await wrapper.get('input[type="search"]').setValue('Saga test')
+    await flushPromises()
+    const pagination = wrapper.get('[aria-label="Pagination"]')
+    expect(pagination.text()).toContain('Page 1 sur 2')
+    await pagination.get('button:last-child').trigger('click')
+    await flushPromises()
+    expect(pagination.text()).toContain('Page 2 sur 2')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual([
+      'Saga test 19', 'Saga test 20', 'Saga test 21',
+    ])
+    expect(fetch.mock.calls.some(([url]) => {
+      const parsed = new URL(url)
+      return parsed.pathname === '/series' && parsed.searchParams.get('page') === '2'
+    })).toBe(true)
+
+    await wrapper.get('input[type="search"]').setValue('Saga test 21')
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Pagination"]').exists()).toBe(false)
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Saga test 21'])
+    expect(fetch.mock.calls.some(([url]) => {
+      const parsed = new URL(url)
+      return parsed.pathname === '/series' && parsed.searchParams.get('page') === '1' && parsed.searchParams.get('q') === 'Saga test 21'
+    })).toBe(true)
+  })
+
+  it('combine les filtres du catalogue Découvrir et ouvre la bonne fiche de série', async () => {
+    const { router, wrapper } = await openPage('/home')
+    expect(wrapper.get('.movie-card h3 a[href="/films/1"]').text()).toBe('Interstellar')
+    expect(wrapper.get('.movie-card h3 a[href="/series/1"]').text()).toBe('Breaking Bad')
+
+    const buttons = wrapper.findAll('.catalog-toolbar button')
+    await buttons.find((button) => button.text() === 'Série').trigger('click')
+    await buttons.find((button) => button.text() === 'Science-fiction').trigger('click')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Stranger Things'])
+
+    const search = wrapper.get('.catalog input[type="search"]')
+    await search.setValue('Interstellar')
+    expect(wrapper.find('.movie-card').exists()).toBe(false)
+    await wrapper.get('.empty-state button').trigger('click')
+    expect(search.element.value).toBe('')
+    expect(wrapper.find('.movie-card h3 a[href="/films/1"]').exists()).toBe(true)
+
+    await follow(wrapper.get('.movie-card h3 a[href="/series/1"]'))
+    expect(router.currentRoute.value.path).toBe('/series/1')
+  })
+
+  it('affiche et filtre les genres secondaires des titres et de leurs fiches', async () => {
+    const { wrapper } = await openPage('/home')
+    expect(wrapper.get('.movie-card:has(a[href="/films/1"]) .movie-meta').text())
+      .toContain('Science-fiction, Drame')
+
+    const drama = wrapper.findAll('[aria-label="Genres"] button').find((button) => button.text() === 'Drame')
+    await drama.trigger('click')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual([
+      'Interstellar', 'Breaking Bad',
+    ])
+
+    await follow(wrapper.get('.movie-card h3 a[href="/films/1"]'))
+    expect(wrapper.get('.detail-content .movie-meta').text()).toContain('Science-fiction, Drame')
+  })
+
+  it('ouvre le formulaire de connexion en gardant une seule barre de navigation', async () => {
+    const { router, wrapper } = await openPage('/home')
+    expect(wrapper.get('.auth-buttons button[disabled]').text()).toBe("S'inscrire")
+    expect(wrapper.find('.account-toggle').exists()).toBe(false)
+
+    await follow(wrapper.get('.auth-buttons a[href="/connexion"]'))
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/connexion'))
+    await flushPromises()
+
+    await follow(wrapper.get('main button'))
+    expect(router.currentRoute.value.path).toBe('/profile')
+    expect(wrapper.get('main').text()).toContain('Compte de démonstration')
+    expect(wrapper.find('.auth-buttons a[href="/connexion"]').exists()).toBe(false)
+
+    await wrapper.get('.account-toggle').trigger('click')
+    expect(wrapper.get('.account-toggle').attributes('aria-expanded')).toBe('true')
+    await wrapper.get('.account-toggle').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.get('.account-links').isVisible()).toBe(false)
+
+    await wrapper.get('.account-toggle').trigger('click')
+    await follow(wrapper.get('.account-links a[href="/mes-avis"]'))
+    expect(router.currentRoute.value.path).toBe('/mes-avis')
+    expect(wrapper.get('main h1').text()).toBe('Mes avis')
+    expect(wrapper.get('.account-links').isVisible()).toBe(false)
+
+    await wrapper.get('.account-toggle').trigger('click')
+    await follow(wrapper.get('.account-links a[href="/profile"]'))
+    expect(router.currentRoute.value.path).toBe('/profile')
+
+    await wrapper.get('.account-toggle').trigger('click')
+    await follow(wrapper.get('.account-links button'))
+    expect(router.currentRoute.value.path).toBe('/home')
+    expect(wrapper.find('.auth-buttons a[href="/connexion"]').exists()).toBe(true)
+    expect(wrapper.find('.account-toggle').exists()).toBe(false)
+
+    const reopened = await openPage('/profile')
+    expect(reopened.router.currentRoute.value.path).toBe('/connexion')
+  })
+
+  it('redirige les visiteurs vers la connexion et conserve la session après rechargement', async () => {
+    const { router, wrapper } = await openPage('/mes-avis')
+    expect(router.currentRoute.value.path).toBe('/connexion')
+
+    await follow(wrapper.get('main button'))
+    expect(router.currentRoute.value.path).toBe('/mes-avis')
+
+    const reopened = await openPage('/profile')
+    expect(reopened.router.currentRoute.value.path).toBe('/profile')
+    expect(reopened.wrapper.get('main').text()).toContain('Compte de démonstration')
+  })
+
+  it('redirige la racine vers l’accueil et ouvre la fiche du film en vedette', async () => {
+    const { router, wrapper } = await openPage('/')
+    expect(router.currentRoute.value.path).toBe('/home')
+    expect(wrapper.get('nav a[aria-current="page"]').text()).toBe('Découvrir')
+
+    await follow(wrapper.get('.hero a[href="/films/1"]'))
+    expect(router.currentRoute.value.path).toBe('/films/1')
+    expect(wrapper.get('main h1').text()).toBe('Interstellar')
+    expect(wrapper.get('nav a[href="/films"]').classes()).toContain('router-link-active')
+  })
+
+  it('conserve les favoris en changeant de page et ouvre la fiche canonique depuis la liste', async () => {
+    const { router, wrapper } = await openPage('/films')
+    expect(wrapper.get('main h1').text()).toBe('Films.')
+    await wrapper.get('button[aria-label="Ajouter Interstellar à ma liste"]').trigger('click')
+
+    await follow(wrapper.get('nav a[href="/favorite"]'))
+    expect(router.currentRoute.value.path).toBe('/favorite')
+    expect(wrapper.findAll('.movie-card')).toHaveLength(1)
+    await follow(wrapper.get('.movie-card h3 a'))
+    expect(router.currentRoute.value.path).toBe('/films/1')
+    expect(wrapper.get('main h1').text()).toBe('Interstellar')
+
+    await wrapper.get('main button[aria-pressed="true"]').trigger('click')
+    await follow(wrapper.get('nav a[href="/favorite"]'))
+    expect(wrapper.find('.movie-card').exists()).toBe(false)
+    expect(wrapper.get('main a[href="/films"]').text()).toBe('Voir tous les films')
+  })
+
+  it('filtre les films et les séries favoris qui partagent un identifiant', async () => {
+    const { router, wrapper } = await openPage('/home')
+    await wrapper.get('button[aria-label="Ajouter Interstellar à ma liste"]').trigger('click')
+    await follow(wrapper.get('.movie-card h3 a[href="/series/1"]'))
+    await wrapper.get('main button[aria-pressed="false"]').trigger('click')
+    await follow(wrapper.get('nav a[href="/favorite"]'))
+    expect(router.currentRoute.value.path).toBe('/favorite')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Interstellar', 'Breaking Bad'])
+
+    const types = wrapper.findAll('[aria-label="Type de contenu"] button')
+    await types.find((button) => button.text() === 'Série').trigger('click')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Breaking Bad'])
+    await wrapper.get('button[aria-label="Retirer Breaking Bad de ma liste"]').trigger('click')
+    expect(wrapper.find('.movie-card').exists()).toBe(false)
+    await types.find((button) => button.text() === 'Film').trigger('click')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Interstellar'])
+  })
+
+  it('affiche une fiche de série en accès direct et signale un identifiant inconnu', async () => {
+    const { router, wrapper } = await openPage('/series/1')
+    expect(wrapper.get('main h1').text()).toBe('Breaking Bad')
+
+    await follow(wrapper.get('nav a[href="/series"]'))
+    expect(router.currentRoute.value.path).toBe('/series')
+    await follow(wrapper.get('.movie-card h3 a[href="/series/2"]'))
+    expect(router.currentRoute.value.path).toBe('/series/2')
+    expect(wrapper.get('main h1').text()).toBe('Stranger Things')
+
+    await router.push('/series/inconnue')
+    await flushPromises()
+    expect(wrapper.get('main h1').text()).toBe('Série introuvable')
+  })
+})
