@@ -10,10 +10,12 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 function respond(data) {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+  vi.stubGlobal('fetch', vi.fn(async (url) => ({
     ok: true,
-    json: async () => data,
-  }))
+    json: async () => url.endsWith('/genres/films')
+      ? { genres: [{ id: 878, name: 'Science-fiction' }] }
+      : data,
+  })))
 }
 
 describe('API du catalogue', () => {
@@ -54,6 +56,49 @@ describe('API du catalogue', () => {
   it('identifie une série sélectionnée au hasard par TMDB', async () => {
     respond({ id: 7, name: 'Série au hasard' })
     expect(await getRandomMedia()).toMatchObject({ type: 'series', title: 'Série au hasard' })
+  })
+
+  it('utilise les genres TMDB distincts des films et des séries et les garde en cache', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const path = new URL(url).pathname
+      const data = {
+        '/films': [{ id: 1, title: 'Film', genre_ids: [42] }],
+        '/series': [{ id: 2, name: 'Série', genre_ids: [42] }],
+        '/films/random/10': [{ id: 3, title: 'Autre film', genre_ids: [42] }],
+        '/genres/films': { genres: [{ id: 42, name: 'Genre film TMDB' }] },
+        '/genres/series': { genres: [{ id: 42, name: 'Genre série TMDB' }] },
+      }[path]
+      return { ok: true, json: async () => data }
+    }))
+    expect(await getMovies()).toMatchObject([{ genre: 'Genre film TMDB' }])
+    expect(await getSeries()).toMatchObject([{ genre: 'Genre série TMDB' }])
+    expect(await getRandomMovies()).toMatchObject([{ genre: 'Genre film TMDB' }])
+    expect(fetch.mock.calls.filter(([url]) => url.includes('/genres/'))).toHaveLength(2)
+  })
+
+  it('signale un échec des genres et permet de réessayer', async () => {
+    let attempts = 0
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (url.endsWith('/genres/films')) {
+        attempts += 1
+        if (attempts === 1) return { ok: false, status: 502 }
+        return { ok: true, json: async () => ({ genres: [{ id: 42, name: 'Genre TMDB' }] }) }
+      }
+      return { ok: true, json: async () => [{ id: 1, title: 'Film', genre_ids: [42] }] }
+    }))
+    await expect(getMovies()).rejects.toThrow('502')
+    expect(await getMovies()).toMatchObject([{ genre: 'Genre TMDB' }])
+    expect(attempts).toBe(2)
+  })
+
+  it('signale un identifiant de genre inconnu plutôt que de le masquer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+      ok: true,
+      json: async () => url.endsWith('/genres/films')
+        ? { genres: [] }
+        : [{ id: 1, title: 'Film', genre_ids: [42] }],
+    })))
+    await expect(getMovies()).rejects.toThrow('Genre TMDB inconnu : 42')
   })
 
   it('appelle les endpoints de sélection aléatoire par type', async () => {
