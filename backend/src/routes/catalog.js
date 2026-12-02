@@ -1,8 +1,23 @@
 import express from 'express';
-import { getMovies, getSeries, getDetails } from './tmdb.js';
+import { getMovies, getSeries, getDetails, getGenres } from './tmdb.js';
 
 const router = express.Router();
 const maxTmdbPage = 500; // Defined by TMDB
+
+router.get('/genres/:type', async (req, res) => {
+    const types = { films: 'movie', series: 'tv' };
+    const type = types[req.params.type];
+    if (!Object.hasOwn(types, req.params.type)) {
+        return res.status(400).json({ message: 'Type de genre invalide.' });
+    }
+
+    try {
+        res.json(await getGenres(type));
+    } catch (error) {
+        console.error(error.message);
+        res.status(502).json({ message: 'Impossible de charger les genres TMDB.' });
+    }
+});
 
 function availablePages(response) {
     if (!Number.isSafeInteger(response.total_pages) || response.total_pages < 0) {
