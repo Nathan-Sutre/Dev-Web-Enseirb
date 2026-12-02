@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import CatalogFilters from './CatalogFilters.vue'
-import { getCatalog, getCatalogPage, getRandomMovies, getRandomSeries } from '../data/catalog'
+import { getCatalog, getDisplayCatalogPage, getRandomMovies, getRandomSeries } from '../data/catalog'
 import { useFavoritesStore } from '../stores/favorites'
 
 const props = defineProps({
@@ -50,10 +50,10 @@ watch(() => [props.mixed, props.isSeries, props.featured, props.favoritesOnly, f
       }
     } else {
       const query = props.isSeries ? serieQuery.value : filmQuery.value
-      const result = await getCatalogPage(props.isSeries, page.value, query)
+      const result = await getDisplayCatalogPage(props.isSeries, page.value, query)
 
       if (active) {
-        media.value = result.items.slice(0, 18)
+        media.value = result.items
         totalPages.value = result.totalPages
       }
     }

@@ -207,6 +207,35 @@ describe('API du catalogue', () => {
     expect(fetch).toHaveBeenCalledTimes(6)
   })
 
+  it.each([false, true])('affiche les titres consécutifs par groupes de 18 (séries : %s)', async (isSeries) => {
+    const { getDisplayCatalogPage } = await import('../catalog')
+    const titles = Array.from({ length: 38 }, (_, index) => ({
+      id: index + 1,
+      title: 'Film',
+      name: 'Série',
+    }))
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      const page = Number(new URL(url).searchParams.get('page'))
+      return {
+        ok: true,
+        json: async () => ({
+          results: titles.slice((page - 1) * 20, page * 20),
+          total_pages: 2,
+          total_results: titles.length,
+        }),
+      }
+    }))
+
+    const first = await getDisplayCatalogPage(isSeries, 1, '')
+    const second = await getDisplayCatalogPage(isSeries, 2, '')
+    const last = await getDisplayCatalogPage(isSeries, 3, '')
+    expect([first, second, last].map(({ items }) => items.length)).toEqual([18, 18, 2])
+    expect([...first.items, ...second.items, ...last.items].map(({ id }) => id))
+      .toEqual(titles.map(({ id }) => id))
+    expect(last.totalPages).toBe(3)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
   it('signale une pagination invalide et permet une nouvelle tentative', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ results: [] }) })

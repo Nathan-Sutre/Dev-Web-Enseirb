@@ -107,7 +107,7 @@ export async function getCatalog() {
   })
 }
 
-export async function getCatalogPage(isSeries, page = 1, query = '') {
+function getTmdbCatalogPage(isSeries, page, query) {
   const path = isSeries ? '/series' : '/films'
   const type = isSeries ? 'series' : 'movie'
   const params = new URLSearchParams({ page: String(page), q: query })
@@ -118,8 +118,33 @@ export async function getCatalogPage(isSeries, page = 1, query = '') {
     return {
       items: await normalizeList(data, type),
       totalPages: Math.min(data.total_pages, 500),
+      totalResults: data.total_results,
     }
   })
+}
+
+export async function getCatalogPage(isSeries, page = 1, query = '') {
+  const { items, totalPages } = await getTmdbCatalogPage(isSeries, page, query)
+  return { items, totalPages }
+}
+
+export async function getDisplayCatalogPage(isSeries, page, query) {
+  const pageSize = 18
+  const tmdbPageSize = 20
+  const start = (page - 1) * pageSize
+  const tmdbPage = Math.floor(start / tmdbPageSize) + 1
+  const offset = start % tmdbPageSize
+  const first = await getTmdbCatalogPage(isSeries, tmdbPage, query)
+  const maxResults = first.totalPages * tmdbPageSize
+  const totalResults = Math.min(first.totalResults ?? maxResults, maxResults)
+  const items = first.items.slice(offset, offset + pageSize)
+
+  if (offset + pageSize > tmdbPageSize && tmdbPage < first.totalPages) {
+    const next = await getTmdbCatalogPage(isSeries, tmdbPage + 1, query)
+    items.push(...next.items.slice(0, offset + pageSize - tmdbPageSize))
+  }
+
+  return { items, totalPages: Math.ceil(totalResults / pageSize) }
 }
 
 export async function getMedia(id, isSeries = false) {

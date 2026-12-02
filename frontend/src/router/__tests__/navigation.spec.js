@@ -16,8 +16,10 @@ const series = [
   { id: 1, name: 'Breaking Bad', first_air_date: '2008-01-20', genre_ids: [18] },
   { id: 2, name: 'Stranger Things', first_air_date: '2016-07-15', genre_ids: [10765] },
 ]
+let seriesCatalog
 
 beforeEach(() => {
+  seriesCatalog = series
   sessionStorage.clear()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn(async (url) => {
@@ -25,7 +27,7 @@ beforeEach(() => {
     const path = parsed.pathname
     const data = {
       '/films': [movie],
-      '/series': series,
+      '/series': seriesCatalog,
       '/catalog': { movies: [movie], series },
       '/catalog/random': movie,
       '/films/random/10': [movie],
@@ -40,10 +42,15 @@ beforeEach(() => {
     const filtered = paged && parsed.searchParams.get('q')
       ? data.filter((item) => (item.title || item.name).toLowerCase().includes(parsed.searchParams.get('q').toLowerCase()))
       : data
+    const offset = (Number(parsed.searchParams.get('page')) - 1) * 20
     return {
       ok: data !== undefined,
       status: data === undefined ? 404 : 200,
-      json: async () => paged ? { results: filtered, total_pages: 2 } : data,
+      json: async () => paged ? {
+        results: filtered.slice(offset, offset + 20),
+        total_pages: Math.ceil(filtered.length / 20),
+        total_results: filtered.length,
+      } : data,
     }
   }))
 })
@@ -138,24 +145,33 @@ describe('navigation SeenFlix', () => {
   })
 
   it('navigue entre les pages et lance la recherche sur la première page', async () => {
+    seriesCatalog = Array.from({ length: 21 }, (_, index) => ({
+      id: index + 1,
+      name: `Saga test ${index + 1}`,
+    }))
     const { wrapper } = await openPage('/series')
+    await wrapper.get('input[type="search"]').setValue('Saga test')
+    await flushPromises()
     const pagination = wrapper.get('[aria-label="Pagination"]')
     expect(pagination.text()).toContain('Page 1 sur 2')
     await pagination.get('button:last-child').trigger('click')
     await flushPromises()
     expect(pagination.text()).toContain('Page 2 sur 2')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual([
+      'Saga test 19', 'Saga test 20', 'Saga test 21',
+    ])
     expect(fetch.mock.calls.some(([url]) => {
       const parsed = new URL(url)
       return parsed.pathname === '/series' && parsed.searchParams.get('page') === '2'
     })).toBe(true)
 
-    await wrapper.get('input[type="search"]').setValue('Breaking')
+    await wrapper.get('input[type="search"]').setValue('Saga test 21')
     await flushPromises()
-    expect(pagination.text()).toContain('Page 1 sur 2')
-    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Breaking Bad'])
+    expect(wrapper.find('[aria-label="Pagination"]').exists()).toBe(false)
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Saga test 21'])
     expect(fetch.mock.calls.some(([url]) => {
       const parsed = new URL(url)
-      return parsed.pathname === '/series' && parsed.searchParams.get('page') === '1' && parsed.searchParams.get('q') === 'Breaking'
+      return parsed.pathname === '/series' && parsed.searchParams.get('page') === '1' && parsed.searchParams.get('q') === 'Saga test 21'
     })).toBe(true)
   })
 
