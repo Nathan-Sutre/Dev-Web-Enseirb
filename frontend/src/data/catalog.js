@@ -1,5 +1,6 @@
 const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '')
 const cachedRequests = new Map()
+const fallbackGenres = new Map([[10749, 'Romance']])
 
 async function request(path) {
   const response = await fetch(`${apiUrl}${path}`, { cache: 'no-store' })
@@ -21,7 +22,7 @@ function normalizeMedia(item, type, genres = new Map()) {
         return genre.name
       })
     : (item.genre_ids ?? []).map((id) => {
-        const name = genres.get(id)
+        const name = genres.get(id) ?? fallbackGenres.get(id)
         if (!name) throw new Error(`Genre TMDB inconnu : ${id}.`)
         return name
       })

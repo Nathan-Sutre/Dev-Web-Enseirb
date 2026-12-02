@@ -7,6 +7,7 @@ import bodyParser from 'body-parser';
 import express from 'express';
 import 'dotenv/config';
 import favoritesRoutes from './src/routes/favorites.js';
+import commentRoutes from './src/routes/comment.js';
 
 // Initialisation serveur
 const app = express();
@@ -32,6 +33,7 @@ app.use('/', catalogRoutes);
 
 // Routes Favorites
 app.use('/me/favorites', favoritesRoutes);
+app.use('/me/favorites', commentRoutes);
 
 /* Démarrage BDD et serveur */
 app.listen(port, () =>
