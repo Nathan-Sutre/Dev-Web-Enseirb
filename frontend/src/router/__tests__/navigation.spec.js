@@ -356,10 +356,12 @@ describe('navigation SeenFlix', () => {
         body: JSON.stringify({ comment: 'Très bon film', rating: 5 }),
       }),
     )
-    expect(wrapper.get('.favorite-comment p').text()).toContain('Très bon film')
-    expect(wrapper.get('.favorite-comment p').text()).toContain('5/5')
+    expect(wrapper.get('.movie-card').text()).not.toContain('Très bon film')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
 
     await wrapper.get('button[aria-label="Modifier le commentaire pour Interstellar"]').trigger('click')
+    expect(wrapper.get('#comment-message').element.value).toBe('Très bon film')
+    expect(wrapper.get('#comment-rating').element.value).toBe('5')
     await wrapper.get('#comment-message').setValue('Excellent')
     await wrapper.get('#comment-rating').setValue('4')
     await wrapper.get('.comment-form button[type="submit"]').trigger('submit')
@@ -371,6 +373,20 @@ describe('navigation SeenFlix', () => {
       expect.stringMatching(/\/me\/favorites\/1\/comment$/),
       expect.objectContaining({ method: 'PUT' }),
     )
+  })
+
+  it('ne montre le commentaire d’une série favorite qu’à l’ouverture de son avis', async () => {
+    restoreSession()
+    savedFavorites = [{ id: 1, tmdbId: 1, type: 'tv', comment: 'Excellente série', rating: 4 }]
+    const { wrapper } = await openPage('/favorite')
+
+    expect(wrapper.get('.movie-card').text()).not.toContain('Excellente série')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    await wrapper.get('button[aria-label="Modifier le commentaire pour Breaking Bad"]').trigger('click')
+    expect(wrapper.get('#comment-message').element.value).toBe('Excellente série')
+    expect(wrapper.get('#comment-rating').element.value).toBe('4')
+    await wrapper.get('button[aria-label="Fermer"]').trigger('click')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   })
 
   it('affiche le bouton de commentaire hors favoris uniquement pour les titres favoris', async () => {
@@ -386,7 +402,7 @@ describe('navigation SeenFlix', () => {
     expect(savedFavorites[0].comment).toBe('Très bon film')
     expect(wrapper.find('button[aria-label="Modifier le commentaire pour Interstellar"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Ajouter un commentaire pour Breaking Bad"]').exists()).toBe(false)
-    expect(wrapper.find('.favorite-comment').exists()).toBe(false)
+    expect(wrapper.get('.movie-card').text()).not.toContain('Très bon film')
 
     await wrapper.get('button[aria-label="Retirer Interstellar de ma liste"]').trigger('click')
     await flushPromises()

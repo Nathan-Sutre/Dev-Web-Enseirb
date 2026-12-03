@@ -221,14 +221,6 @@ function resetFilters() {
         </div>
         <h3><RouterLink :to="detailLocation(item)">{{ item.title }}</RouterLink></h3>
         <p class="movie-meta">{{ item.year }}<span>•</span>{{ mediaGenres(item).join(', ') }}</p>
-        <div v-if="favoritesOnly && favorites.getFavorite(item.id, item.type)" class="favorite-comment">
-          <p v-if="favorites.getFavorite(item.id, item.type).comment">
-            {{ favorites.getFavorite(item.id, item.type).comment }}
-            <span v-if="favorites.getFavorite(item.id, item.type).rating">
-              · {{ favorites.getFavorite(item.id, item.type).rating }}/5
-            </span>
-          </p>
-        </div>
       </article>
     </div>
     <div v-else class="empty-state">
@@ -340,27 +332,6 @@ function resetFilters() {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.8;
-}
-
-.favorite-comment {
-  margin-top: 12px;
-}
-
-.favorite-comment > p {
-  margin: 0;
-  padding: 10px 12px;
-  border-left: 2px solid #d8f378;
-  border-radius: 0 5px 5px 0;
-  background: #ffffff0a;
-  color: #c4c6cb;
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-
-.favorite-comment > p span {
-  color: #d8f378;
-  white-space: nowrap;
 }
 
 .comment-backdrop {
