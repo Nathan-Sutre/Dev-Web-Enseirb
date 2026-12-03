@@ -4,6 +4,7 @@ import MediaCatalog from '../components/MediaCatalog.vue'
 import MediaDetailView from '../views/MediaDetailView.vue'
 import ProfileView from '../views/ProfileView.vue'
 import ReviewsView from '../views/ReviewsView.vue'
+import NotFoundView from '../views/NotFoundView.vue'
 import { useAuthStore } from '../stores/auth'
 
 export function createAppRouter(pinia, history = createWebHistory(import.meta.env.BASE_URL)) {
@@ -48,7 +49,8 @@ export function createAppRouter(pinia, history = createWebHistory(import.meta.en
         path: '/inscription',
         name: 'inscription',
         component: () => import('../views/AuthView.vue'),
-      }
+      },
+      { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView },
     ],
   })
 

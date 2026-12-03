@@ -131,6 +131,13 @@ async function follow(link) {
 }
 
 describe('navigation SeenFlix', () => {
+  it('affiche une page 404 pour une route inconnue', async () => {
+    const { router, wrapper } = await openPage('/page-inexistante')
+    expect(router.currentRoute.value.name).toBe('not-found')
+    expect(wrapper.get('main h1').text()).toBe('Page introuvable')
+    expect(wrapper.get('.not-found-code').text()).toBe('404')
+  })
+
   it('signale une erreur du backend au lieu de montrer un catalogue vide', async () => {
     fetch.mockResolvedValue({ ok: false, status: 502 })
     const { wrapper } = await openPage('/films')
