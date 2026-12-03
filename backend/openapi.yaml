@@ -250,6 +250,32 @@ paths:
                 items:
                   $ref: '#/components/schemas/Work'
 
+  /me/favorites/reviews:
+    get:
+      tags:
+        - Commentaires
+      summary: Lire ses avis du plus récent au plus ancien
+      description: La date de publication des anciens avis est approximée par la date d'ajout du favori.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Avis de l'utilisateur authentifié
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [comments]
+                properties:
+                  comments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserReview'
+        '401':
+          description: Token manquant, invalide ou expiré
+        '500':
+          description: Impossible de charger les avis
+
   /me/favorites/reviews/{type}/{tmdbId}:
     parameters:
       - name: type
@@ -285,6 +311,43 @@ paths:
           description: Token manquant, invalide ou expiré
         '500':
           description: Impossible de charger les commentaires
+
+  /me/favorites/reviews/{type}/{tmdbId}/average:
+    parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+            - movie
+            - tv
+      - name: tmdbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags:
+        - Commentaires
+      summary: Lire la moyenne des notes des avis d'un film ou d'une série
+      description: Seuls les avis ayant une note sont pris en compte. La moyenne vaut null si aucun avis noté n'existe.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Moyenne arrondie à 2 décimales et nombre d'avis notés
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RatingAverage'
+        '400':
+          description: Type ou identifiant de média invalide
+        '401':
+          description: Token manquant, invalide ou expiré
+        '500':
+          description: Impossible de calculer la moyenne des avis
 
   /me/favorites/{id}/comment:
     parameters:
@@ -513,6 +576,39 @@ components:
           type: number
           minimum: 1
           maximum: 5
+    RatingAverage:
+      type: object
+      required: [average, count]
+      properties:
+        average:
+          type: number
+          nullable: true
+          minimum: 1
+          maximum: 5
+          description: Moyenne des notes arrondie à 2 décimales
+        count:
+          type: integer
+          minimum: 0
+          description: Nombre d'avis notés
+    UserReview:
+      type: object
+      required: [id, tmdbId, type, comment, rating, commentCreatedAt]
+      properties:
+        id:
+          type: integer
+        tmdbId:
+          type: integer
+        type:
+          type: string
+          enum: [movie, tv]
+        comment:
+          type: string
+        rating:
+          type: number
+          nullable: true
+        commentCreatedAt:
+          type: string
+          format: date-time
     ReviewList:
       type: object
       required:
