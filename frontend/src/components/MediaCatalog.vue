@@ -206,7 +206,7 @@ function resetFilters() {
               @click="favorites.toggle(item.id, item.type)"
             >{{ favorites.has(item.id, item.type) ? '✓' : '+' }}</button>
             <button
-              v-if="favoritesOnly && favorites.getFavorite(item.id, item.type)"
+              v-if="favorites.getFavorite(item.id, item.type)"
               class="comment-button"
               :aria-label="favorites.getFavorite(item.id, item.type).comment ? `Modifier le commentaire pour ${item.title}` : `Ajouter un commentaire pour ${item.title}`"
               :aria-expanded="editingMedia?.id === item.id && editingMedia?.type === item.type"

@@ -373,6 +373,37 @@ describe('navigation SeenFlix', () => {
     )
   })
 
+  it('affiche le bouton de commentaire hors favoris uniquement pour les titres favoris', async () => {
+    restoreSession()
+    savedFavorites = [{ id: 1, tmdbId: 1, type: 'movie', comment: null }]
+    const { router, wrapper } = await openPage('/home')
+
+    await wrapper.get('button[aria-label="Ajouter un commentaire pour Interstellar"]').trigger('click')
+    await wrapper.get('#comment-message').setValue('Très bon film')
+    await wrapper.get('#comment-rating').setValue('5')
+    await wrapper.get('.comment-form button[type="submit"]').trigger('submit')
+    await flushPromises()
+    expect(savedFavorites[0].comment).toBe('Très bon film')
+    expect(wrapper.find('button[aria-label="Modifier le commentaire pour Interstellar"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Ajouter un commentaire pour Breaking Bad"]').exists()).toBe(false)
+    expect(wrapper.find('.favorite-comment').exists()).toBe(false)
+
+    await wrapper.get('button[aria-label="Retirer Interstellar de ma liste"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="Modifier le commentaire pour Interstellar"]').exists()).toBe(false)
+
+    await wrapper.get('button[aria-label="Ajouter Breaking Bad à ma liste"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="Ajouter un commentaire pour Breaking Bad"]').exists()).toBe(true)
+
+    await router.push('/series')
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="Ajouter un commentaire pour Breaking Bad"]').exists()).toBe(true)
+    await router.push('/films')
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="Ajouter un commentaire pour Interstellar"]').exists()).toBe(false)
+  })
+
   it('filtre les films et les séries favoris qui partagent un identifiant', async () => {
     restoreSession()
     const { router, wrapper } = await openPage('/home')
