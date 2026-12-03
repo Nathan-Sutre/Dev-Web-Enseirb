@@ -63,8 +63,9 @@ beforeAll(async () => {
     const app = express();
     app.use(express.json());
     app.use('/me/favorites', commentRoutes);
-    server = await new Promise((resolve) => {
+    server = await new Promise((resolve, reject) => {
         const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+        listening.once('error', reject);
     });
     baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
