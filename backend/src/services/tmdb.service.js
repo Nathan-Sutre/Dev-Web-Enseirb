@@ -1,11 +1,13 @@
 import 'dotenv/config';
 
-async function getMovies(type, page = 1, query = '') {
+async function getMovies(type, page = 1, query = '', genreId = '') {
     const params = new URLSearchParams({ language: 'fr-FR', page: String(page) });
     const endpoint = query ? 'search/movie' : 'discover/movie';
 
     if (query) {
         params.set('query', query);
+    } else if (genreId) {
+        params.set('with_genres', genreId);
     }
 
     const response = await fetch(
@@ -26,12 +28,14 @@ async function getMovies(type, page = 1, query = '') {
     return data;
 }
 
-async function getSeries(type, page = 1, query = '') {
+async function getSeries(type, page = 1, query = '', genreId = '') {
     const params = new URLSearchParams({ language: 'fr-FR', page: String(page) });
     const endpoint = query ? 'search/tv' : 'discover/tv';
 
     if (query) {
         params.set('query', query);
+    } else if (genreId) {
+        params.set('with_genres', genreId);
     }
 
     const response = await fetch(

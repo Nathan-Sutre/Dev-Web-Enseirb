@@ -23,7 +23,7 @@ export async function listGenres(req, res) {
 }
 
 export async function listMovies(req, res) {
-    const { page: pageParam = '1', q = '' } = req.query;
+    const { page: pageParam = '1', q = '', genreId } = req.query;
     try {
         const page = typeof pageParam === 'string' ? Number(pageParam) : NaN;
         if (!Number.isInteger(page) || page < 1 || page > maxTmdbPage) {
@@ -32,7 +32,10 @@ export async function listMovies(req, res) {
         if (typeof q !== 'string') {
             return res.status(400).json({ message: 'La recherche doit être une chaîne de caractères.' });
         }
-        const films = await getMovies('movie', page, q.trim());
+        if (genreId !== undefined && (typeof genreId !== 'string' || !/^[1-9]\d*$/.test(genreId) || !Number.isSafeInteger(Number(genreId)))) {
+            return res.status(400).json({ message: 'Le genre doit être un entier positif.' });
+        }
+        const films = await getMovies('movie', page, q.trim(), genreId);
         res.status(200).json(films);
     } catch (error) {
         console.error(error.message);
@@ -41,7 +44,7 @@ export async function listMovies(req, res) {
 }
 
 export async function listSeries(req, res) {
-    const { page: pageParam = '1', q = '' } = req.query;
+    const { page: pageParam = '1', q = '', genreId } = req.query;
     try {
         const page = typeof pageParam === 'string' ? Number(pageParam) : NaN;
         if (!Number.isInteger(page) || page < 1 || page > maxTmdbPage) {
@@ -50,7 +53,10 @@ export async function listSeries(req, res) {
         if (typeof q !== 'string') {
             return res.status(400).json({ message: 'La recherche doit être une chaîne de caractères.' });
         }
-        const series = await getSeries('tv', page, q.trim());
+        if (genreId !== undefined && (typeof genreId !== 'string' || !/^[1-9]\d*$/.test(genreId) || !Number.isSafeInteger(Number(genreId)))) {
+            return res.status(400).json({ message: 'Le genre doit être un entier positif.' });
+        }
+        const series = await getSeries('tv', page, q.trim(), genreId);
         res.status(200).json(series);
     } catch (error) {
         console.error(error.message);

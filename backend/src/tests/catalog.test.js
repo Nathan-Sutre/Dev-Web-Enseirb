@@ -29,7 +29,8 @@ before(async () => {
             const isMovie = parsed.pathname.endsWith('/movie');
             const page = Number(parsed.searchParams.get('page'));
             const query = parsed.searchParams.get('query');
-            requests.push({ type: isMovie ? 'movie' : 'tv', page, ...(query ? { query } : {}) });
+            const genreId = parsed.searchParams.get('with_genres');
+            requests.push({ type: isMovie ? 'movie' : 'tv', page, ...(query ? { query } : {}), ...(genreId ? { genreId } : {}) });
             if (page > 1 && failPage) {
                 return Response.json({ status_message: 'Unavailable' }, { status: 503 });
             }
@@ -106,7 +107,10 @@ test('pagination et recherche sont transmises à TMDB et les paramètres invalid
         assert.equal(response.status, 200);
         assert.equal((await response.json()).page, 2);
         assert.deepEqual(requests, [{ type, page: 2, query: 'film test' }]);
-        for (const query of ['page=0', 'page=501', 'page=1.5', 'page%5Bx%5D=1', 'q%5Bx%5D=test']) {
+        requests = [];
+        assert.equal((await originalFetch(`${baseUrl}/${path}?page=2&genreId=18`)).status, 200);
+        assert.deepEqual(requests, [{ type, page: 2, genreId: '18' }]);
+        for (const query of ['genreId=0', 'genreId=18&genreId=35', 'page=0', 'page=501', 'page=1.5', 'page%5Bx%5D=1', 'q%5Bx%5D=test']) {
             assert.equal((await originalFetch(`${baseUrl}/${path}?${query}`)).status, 400);
         }
     }
