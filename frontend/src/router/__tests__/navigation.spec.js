@@ -35,6 +35,20 @@ beforeEach(() => {
       if (options.headers.Authorization !== 'Bearer test-access-token') {
         return { ok: false, status: 401 }
       }
+      if (path === '/me/favorites/reviews') {
+        return { ok: true, json: async () => ({
+          comments: savedFavorites.filter((record) => record.comment)
+            .sort((a, b) => b.commentCreatedAt.localeCompare(a.commentCreatedAt)),
+        }) }
+      }
+      if (path.endsWith('/average')) {
+        const rated = savedComments.map((review) => review.rating).filter(Number.isFinite)
+        const total = rated.reduce((sum, rating) => sum + rating, 0)
+        return { ok: true, json: async () => ({
+          average: rated.length ? Math.round((total / rated.length) * 100) / 100 : null,
+          count: rated.length,
+        }) }
+      }
       if (path.includes('/reviews/')) {
         return { ok: true, json: async () => ({ comments: savedComments }) }
       }
@@ -45,6 +59,7 @@ beforeEach(() => {
           return { ok: false, status: 404 }
         }
         Object.assign(favorite, JSON.parse(options.body))
+        if (options.method === 'POST') favorite.commentCreatedAt = new Date().toISOString()
         return { ok: true, json: async () => ({ comment: favorite.comment, rating: favorite.rating }) }
       }
       if (options.method === 'POST') {
@@ -116,6 +131,13 @@ async function follow(link) {
 }
 
 describe('navigation SeenFlix', () => {
+  it('affiche une page 404 pour une route inconnue', async () => {
+    const { router, wrapper } = await openPage('/page-inexistante')
+    expect(router.currentRoute.value.name).toBe('not-found')
+    expect(wrapper.get('main h1').text()).toBe('Page introuvable')
+    expect(wrapper.get('.not-found-code').text()).toBe('404')
+  })
+
   it('signale une erreur du backend au lieu de montrer un catalogue vide', async () => {
     fetch.mockResolvedValue({ ok: false, status: 502 })
     const { wrapper } = await openPage('/films')
@@ -305,8 +327,8 @@ describe('navigation SeenFlix', () => {
     expect(wrapper.get('.account-links').isVisible()).toBe(false)
 
     await wrapper.get('.account-toggle').trigger('click')
-    await follow(wrapper.get('.account-links a[href="/mes-avis"]'))
-    expect(router.currentRoute.value.path).toBe('/mes-avis')
+    await follow(wrapper.get('.account-links a[href="/comments"]'))
+    expect(router.currentRoute.value.path).toBe('/comments')
     expect(wrapper.get('main h1').text()).toBe('Mes avis')
     expect(wrapper.get('.account-links').isVisible()).toBe(false)
 
@@ -325,11 +347,11 @@ describe('navigation SeenFlix', () => {
   })
 
   it('redirige les visiteurs vers la connexion et conserve la session après rechargement', async () => {
-    const { router, wrapper } = await openPage('/mes-avis')
+    const { router, wrapper } = await openPage('/comments')
     expect(router.currentRoute.value.path).toBe('/connexion')
 
     await follow(wrapper.get('main button'))
-    expect(router.currentRoute.value.path).toBe('/mes-avis')
+    expect(router.currentRoute.value.path).toBe('/comments')
 
     const reopened = await openPage('/profile')
     expect(reopened.router.currentRoute.value.path).toBe('/profile')
@@ -379,7 +401,7 @@ describe('navigation SeenFlix', () => {
   it('permet de créer et modifier un commentaire depuis les favoris avec le jeton utilisateur', async () => {
     restoreSession()
     savedFavorites = [{ id: 1, tmdbId: 1, type: 'movie', comment: null }]
-    const { wrapper } = await openPage('/favorite')
+    const { router, wrapper } = await openPage('/favorite')
 
     const commentButton = wrapper.get('button[aria-label="Ajouter un commentaire pour Interstellar"]')
     await commentButton.trigger('click')
@@ -399,10 +421,12 @@ describe('navigation SeenFlix', () => {
         body: JSON.stringify({ comment: 'Très bon film', rating: 5 }),
       }),
     )
-    expect(wrapper.get('.favorite-comment p').text()).toContain('Très bon film')
-    expect(wrapper.get('.favorite-comment p').text()).toContain('5/5')
+    expect(wrapper.get('.movie-card').text()).not.toContain('Très bon film')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
 
     await wrapper.get('button[aria-label="Modifier le commentaire pour Interstellar"]').trigger('click')
+    expect(wrapper.get('#comment-message').element.value).toBe('Très bon film')
+    expect(wrapper.get('#comment-rating').element.value).toBe('5')
     await wrapper.get('#comment-message').setValue('Excellent')
     await wrapper.get('#comment-rating').setValue('4')
     await wrapper.get('.comment-form button[type="submit"]').trigger('submit')
@@ -414,6 +438,117 @@ describe('navigation SeenFlix', () => {
       expect.stringMatching(/\/me\/favorites\/1\/comment$/),
       expect.objectContaining({ method: 'PUT' }),
     )
+    await router.push('/comments')
+    await flushPromises()
+    expect(wrapper.get('.review-list').text()).toContain('Excellent')
+    expect(wrapper.get('.review-list').text()).toContain('4/5')
+  })
+
+  it('ne montre le commentaire d’une série favorite qu’à l’ouverture de son avis', async () => {
+    restoreSession()
+    savedFavorites = [{ id: 1, tmdbId: 1, type: 'tv', comment: 'Excellente série', rating: 4 }]
+    const { wrapper } = await openPage('/favorite')
+
+    expect(wrapper.get('.movie-card').text()).not.toContain('Excellente série')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    await wrapper.get('button[aria-label="Modifier le commentaire pour Breaking Bad"]').trigger('click')
+    expect(wrapper.get('#comment-message').element.value).toBe('Excellente série')
+    expect(wrapper.get('#comment-rating').element.value).toBe('4')
+    await wrapper.get('button[aria-label="Fermer"]').trigger('click')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  })
+
+  it('affiche mes avis de films et séries du plus récent au plus ancien', async () => {
+    restoreSession()
+    savedFavorites = [
+      { id: 1, tmdbId: 1, type: 'movie', comment: 'Ancien film', rating: 4, commentCreatedAt: '2026-01-01T10:00:00.000Z' },
+      { id: 2, tmdbId: 1, type: 'tv', comment: 'Série récente', rating: 5, commentCreatedAt: '2026-02-01T10:00:00.000Z' },
+      { id: 3, tmdbId: 2, type: 'tv', comment: null },
+    ]
+    const { wrapper } = await openPage('/comments')
+    const entries = wrapper.findAll('.review-list li')
+    expect(entries).toHaveLength(2)
+    expect(entries.map((entry) => entry.get('h2').text())).toEqual(['Breaking Bad', 'Interstellar'])
+    expect(entries[0].text()).toContain('Série récente')
+    expect(entries[0].text()).toContain('5/5')
+    expect(entries[0].get('a').attributes('href')).toBe('/series/1')
+    expect(entries[1].get('a').attributes('href')).toBe('/films/1')
+    expect(entries[0].get('time').attributes('datetime')).toBe('2026-02-01T10:00:00.000Z')
+  })
+
+  it('indique une liste d’avis vide et signale les erreurs de chargement', async () => {
+    restoreSession()
+    const empty = await openPage('/comments')
+    expect(empty.wrapper.text()).toContain('Vous n’avez pas encore publié d’avis.')
+    fetch.mockResolvedValue({ ok: false, status: 503 })
+    const failed = await openPage('/comments')
+    expect(failed.wrapper.findAll('[role="alert"]').some((alert) => alert.text().includes('503'))).toBe(true)
+    expect(failed.wrapper.text()).not.toContain('Vous n’avez pas encore publié d’avis.')
+  })
+
+  it('conserve un avis visible si son titre ne peut pas être chargé', async () => {
+    restoreSession()
+    savedFavorites = [{
+      id: 1, tmdbId: 999, type: 'movie', comment: 'Avis conservé', rating: null,
+      commentCreatedAt: '2026-01-01T10:00:00.000Z',
+    }]
+    const { wrapper } = await openPage('/comments')
+    expect(wrapper.get('.review-list').text()).toContain('Avis conservé')
+    expect(wrapper.get('.review-list').text()).toContain('Film n° 999')
+    expect(wrapper.get('.review-list [role="alert"]').text()).toContain('Impossible de charger le titre')
+  })
+
+  it('affiche les avis sans attendre le chargement des titres', async () => {
+    restoreSession()
+    savedFavorites = [{
+      id: 1, tmdbId: 888, type: 'movie', comment: 'Avis disponible', rating: 5,
+      commentCreatedAt: '2026-01-01T10:00:00.000Z',
+    }]
+    const originalFetch = fetch.getMockImplementation()
+    let resolveMedia
+    fetch.mockImplementation((url, options) => {
+      if (new URL(url).pathname === '/films/888') {
+        return new Promise((resolve) => { resolveMedia = resolve })
+      }
+      return originalFetch(url, options)
+    })
+    const { wrapper } = await openPage('/comments')
+    expect(wrapper.get('.review-list').text()).toContain('Avis disponible')
+    expect(wrapper.get('.review-list').text()).toContain('Chargement du titre')
+    resolveMedia({ ok: false, status: 404 })
+    await flushPromises()
+    expect(wrapper.get('.review-list [role="alert"]').text()).toContain('Impossible de charger le titre')
+  })
+
+  it('affiche le bouton de commentaire hors favoris uniquement pour les titres favoris', async () => {
+    restoreSession()
+    savedFavorites = [{ id: 1, tmdbId: 1, type: 'movie', comment: null }]
+    const { router, wrapper } = await openPage('/home')
+
+    await wrapper.get('button[aria-label="Ajouter un commentaire pour Interstellar"]').trigger('click')
+    await wrapper.get('#comment-message').setValue('Très bon film')
+    await wrapper.get('#comment-rating').setValue('5')
+    await wrapper.get('.comment-form button[type="submit"]').trigger('submit')
+    await flushPromises()
+    expect(savedFavorites[0].comment).toBe('Très bon film')
+    expect(wrapper.find('button[aria-label="Modifier le commentaire pour Interstellar"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Ajouter un commentaire pour Breaking Bad"]').exists()).toBe(false)
+    expect(wrapper.get('.movie-card').text()).not.toContain('Très bon film')
+
+    await wrapper.get('button[aria-label="Retirer Interstellar de ma liste"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="Modifier le commentaire pour Interstellar"]').exists()).toBe(false)
+
+    await wrapper.get('button[aria-label="Ajouter Breaking Bad à ma liste"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="Ajouter un commentaire pour Breaking Bad"]').exists()).toBe(true)
+
+    await router.push('/series')
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="Ajouter un commentaire pour Breaking Bad"]').exists()).toBe(true)
+    await router.push('/films')
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="Ajouter un commentaire pour Interstellar"]').exists()).toBe(false)
   })
 
   it('filtre les films et les séries favoris qui partagent un identifiant', async () => {

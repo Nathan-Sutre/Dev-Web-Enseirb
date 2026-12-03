@@ -190,11 +190,16 @@ Cette commande est utilisée lors de l'initialisation d'une base ou du déploiem
 
 ### Vérifier l'état des migrations
 
+Depuis le dossier `backend`, utiliser le CLI Prisma 7 installé dans le projet :
+
 ```bash
 npx prisma migrate status
 ```
 
 Cette commande permet de vérifier que toutes les migrations enregistrées ont bien été appliquées.
+Depuis la racine du dépôt, se placer d'abord dans `backend` avec `cd backend`.
+Lancer `npx prisma` hors de ce dossier peut utiliser une autre version du CLI,
+notamment Prisma 8, incompatible avec ces commandes de migration Prisma 7.
 
 ## 6. Visualiser la base de données
 
@@ -314,14 +319,17 @@ npm test -- src/tests/catalog.test.js
 
 ## 12. Commentaires des favoris
 
-Chaque favori peut avoir un seul commentaire privé, stocké dans `Favorite.comment`.
-Aucune migration supplémentaire n'est nécessaire.
+Chaque favori peut avoir un seul commentaire, stocké dans `Favorite.comment`.
+La date de publication est stockée dans `Favorite.commentCreatedAt` et reste inchangée lors d'une modification.
+Pour les commentaires antérieurs à cette date, la migration utilise la date d'ajout du favori comme approximation.
 
 Toutes les opérations nécessitent un access token dans `Authorization: Bearer <token>`.
 L'identifiant dans l'URL est celui du favori, pas celui du média TMDB.
 
 | Méthode | URL | Résultat |
 |---|---|---|
+| GET | `/me/favorites/reviews` | Avis de l'utilisateur, du plus récent au plus ancien |
+| GET | `/me/favorites/reviews/:type/:tmdbId` | Avis des membres pour un film ou une série |
 | GET | `/me/favorites/:id/comment` | `200` avec `{ "comment": "..." }` |
 | POST | `/me/favorites/:id/comment` | `201` avec le commentaire créé ; `409` s'il existe déjà |
 | PUT | `/me/favorites/:id/comment` | `200` avec le commentaire modifié |

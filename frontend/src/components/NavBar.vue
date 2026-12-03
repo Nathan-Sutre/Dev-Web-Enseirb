@@ -42,7 +42,7 @@ function logout() {
       <RouterLink :to="{ name: 'home' }">Découvrir</RouterLink>
       <RouterLink :to="{ name: 'films' }">Films</RouterLink>
       <RouterLink :to="{ name: 'series' }">Séries</RouterLink>
-      <RouterLink :to="{ name: 'favorite' }">
+      <RouterLink v-if="auth.isLoggedIn" :to="{ name: 'favorite' }">
         Favoris <span v-if="favorites.ids.length" class="count">{{ favorites.ids.length }}</span>
       </RouterLink>
     </nav>

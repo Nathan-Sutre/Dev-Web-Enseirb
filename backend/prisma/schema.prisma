@@ -25,11 +25,13 @@ model Favorite {
   type      String
   rating    Float?
   comment   String?
+  commentCreatedAt String?
   createdAt String   @default(dbgenerated("CURRENT_TIMESTAMP"))
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, tmdbId, type])
+  @@index([tmdbId, type])
 }
 
 model RefreshToken {
