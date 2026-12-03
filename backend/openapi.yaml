@@ -18,7 +18,7 @@ tags:
   - name: Statut
     description: Vérification du serveur.
   - name: Commentaires
-    description: Commentaire privé associé à un favori de l'utilisateur connecté.
+    description: Avis associés aux favoris, accessibles uniquement aux utilisateurs authentifiés.
 
 paths:
   /:
@@ -250,6 +250,42 @@ paths:
                 items:
                   $ref: '#/components/schemas/Work'
 
+  /me/favorites/reviews/{type}/{tmdbId}:
+    parameters:
+      - name: type
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+            - movie
+            - tv
+      - name: tmdbId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      tags:
+        - Commentaires
+      summary: Lire tous les avis d'un film ou d'une série
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Avis publiés pour ce média
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewList'
+        '400':
+          description: Type ou identifiant de média invalide
+        '401':
+          description: Token manquant, invalide ou expiré
+        '500':
+          description: Impossible de charger les commentaires
+
   /me/favorites/{id}/comment:
     parameters:
       - name: id
@@ -294,7 +330,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Comment'
         '400':
-          description: Commentaire manquant, non textuel ou vide après suppression des espaces aux extrémités
+          description: Commentaire vide ou note hors de l'intervalle de 1 à 5
         '401':
           description: Token manquant, invalide ou expiré
         '404':
@@ -319,7 +355,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Comment'
         '400':
-          description: Commentaire manquant, non textuel ou vide après suppression des espaces aux extrémités
+          description: Commentaire vide ou note hors de l'intervalle de 1 à 5
         '401':
           description: Token manquant, invalide ou expiré
         '404':
@@ -465,6 +501,42 @@ components:
       schema:
         type: string
   schemas:
+    Comment:
+      type: object
+      required:
+        - comment
+      properties:
+        comment:
+          type: string
+          minLength: 1
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+    ReviewList:
+      type: object
+      required:
+        - comments
+      properties:
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
+    Review:
+      type: object
+      required:
+        - comment
+        - createdAt
+      properties:
+        comment:
+          type: string
+        rating:
+          type: number
+          nullable: true
+          minimum: 1
+          maximum: 5
+        createdAt:
+          type: string
     Work:
       type: object
       required:

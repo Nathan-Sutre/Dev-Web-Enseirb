@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import CatalogFilters from './CatalogFilters.vue'
 import { getCatalog, getDisplayCatalogPage, getMedia, getRandomMovies, getRandomSeries } from '../data/catalog'
@@ -29,6 +29,15 @@ const serieQuery = computed(() => isSerieCatalog.value ? search.value.trim() : '
 
 const page = ref(1)
 const totalPages = ref(1)
+const editingMedia = ref(null)
+const commentDraft = ref('')
+const commentRating = ref('')
+const commentInput = ref(null)
+watch(editingMedia, async (item) => {
+  if (!item) return
+  await nextTick()
+  commentInput.value?.focus()
+})
 watch([filmQuery, serieQuery, () => props.isSeries], () => {
   page.value = 1
 })
@@ -116,6 +125,36 @@ function detailLocation(item) {
   }
 }
 
+function toggleComment(item) {
+  const favorite = favorites.getFavorite(item.id, item.type)
+  if (!favorite) return
+
+  if (editingMedia.value?.id === item.id && editingMedia.value?.type === item.type) {
+    editingMedia.value = null
+    return
+  }
+
+  editingMedia.value = item
+  commentDraft.value = favorite.comment ?? ''
+  commentRating.value = favorite.rating ?? ''
+}
+
+function closeComment() {
+  editingMedia.value = null
+}
+
+async function saveComment() {
+  const item = editingMedia.value
+  if (!item) return
+  const saved = await favorites.saveComment(
+    item.id,
+    item.type,
+    commentDraft.value,
+    Number(commentRating.value),
+  )
+  if (saved) closeComment()
+}
+
 function resetFilters() {
   search.value = ''
   genre.value = 'Tous'
@@ -157,17 +196,39 @@ function resetFilters() {
             <span class="poster-overlay"><span>Découvrir ↗</span></span>
           </RouterLink>
           <span class="rating"><span aria-hidden="true">★</span> {{ item.score }}</span>
-          <button
-            class="favorite-button"
-            :class="{ saved: favorites.has(item.id, item.type) }"
-            :aria-label="favorites.has(item.id, item.type) ? `Retirer ${item.title} de ma liste` : `Ajouter ${item.title} à ma liste`"
-            :aria-pressed="favorites.has(item.id, item.type)"
-            :disabled="favorites.pending"
-            @click="favorites.toggle(item.id, item.type)"
-          >{{ favorites.has(item.id, item.type) ? '✓' : '+' }}</button>
+          <div class="poster-actions">
+            <button
+              class="favorite-button"
+              :class="{ saved: favorites.has(item.id, item.type) }"
+              :aria-label="favorites.has(item.id, item.type) ? `Retirer ${item.title} de ma liste` : `Ajouter ${item.title} à ma liste`"
+              :aria-pressed="favorites.has(item.id, item.type)"
+              :disabled="favorites.pending"
+              @click="favorites.toggle(item.id, item.type)"
+            >{{ favorites.has(item.id, item.type) ? '✓' : '+' }}</button>
+            <button
+              v-if="favoritesOnly && favorites.getFavorite(item.id, item.type)"
+              class="comment-button"
+              :aria-label="favorites.getFavorite(item.id, item.type).comment ? `Modifier le commentaire pour ${item.title}` : `Ajouter un commentaire pour ${item.title}`"
+              :aria-expanded="editingMedia?.id === item.id && editingMedia?.type === item.type"
+              @click="toggleComment(item)"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.1A7.5 7.5 0 1 1 20 11.5Z" />
+                <path d="M8.5 11.5h7M8.5 14.5h4" />
+              </svg>
+            </button>
+          </div>
         </div>
         <h3><RouterLink :to="detailLocation(item)">{{ item.title }}</RouterLink></h3>
         <p class="movie-meta">{{ item.year }}<span>•</span>{{ mediaGenres(item).join(', ') }}</p>
+        <div v-if="favoritesOnly && favorites.getFavorite(item.id, item.type)" class="favorite-comment">
+          <p v-if="favorites.getFavorite(item.id, item.type).comment">
+            {{ favorites.getFavorite(item.id, item.type).comment }}
+            <span v-if="favorites.getFavorite(item.id, item.type).rating">
+              · {{ favorites.getFavorite(item.id, item.type).rating }}/5
+            </span>
+          </p>
+        </div>
       </article>
     </div>
     <div v-else class="empty-state">
@@ -195,10 +256,219 @@ function resetFilters() {
         <span aria-hidden="true">→</span>
       </button>
     </nav>
+    <div
+      v-if="editingMedia"
+      class="comment-backdrop"
+      role="presentation"
+      @click.self="closeComment"
+      @keydown.esc="closeComment"
+    >
+      <section
+        class="comment-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="comment-dialog-title"
+        tabindex="-1"
+      >
+        <button class="comment-close" type="button" aria-label="Fermer" @click="closeComment">×</button>
+        <p class="eyebrow">VOTRE AVIS</p>
+        <h2 id="comment-dialog-title">Commenter {{ editingMedia.title }}</h2>
+        <p class="comment-visibility">Votre avis est visible par les membres connectés.</p>
+        <form class="comment-form" @submit.prevent="saveComment">
+          <label for="comment-rating">Votre note</label>
+          <select id="comment-rating" v-model="commentRating" required>
+            <option value="" disabled>Choisir une note</option>
+            <option v-for="rating in 5" :key="rating" :value="rating">{{ rating }}/5</option>
+          </select>
+          <label for="comment-message">Votre commentaire</label>
+          <textarea
+            id="comment-message"
+            ref="commentInput"
+            v-model="commentDraft"
+            required
+            rows="4"
+            placeholder="Votre commentaire…"
+          ></textarea>
+          <div class="comment-form-actions">
+            <button class="primary-button" type="submit" :disabled="favorites.commentPending || !commentDraft.trim() || !commentRating">
+              {{ favorites.commentPending ? 'Enregistrement…' : 'Publier mon avis' }}
+            </button>
+            <button class="secondary-button" type="button" @click="closeComment">Annuler</button>
+          </div>
+        </form>
+      </section>
+    </div>
   </section>
 </template>
 
 <style scoped>
+.poster-actions {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.poster-actions .favorite-button,
+.comment-button {
+  position: static;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #ffffff50;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #181a20e8;
+}
+
+.poster-actions .favorite-button {
+  font-size: 20px;
+}
+
+.poster-actions .favorite-button.saved {
+  background: #d8f378;
+  color: #171c0b;
+  border-color: #d8f378;
+}
+
+.comment-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.favorite-comment {
+  margin-top: 12px;
+}
+
+.favorite-comment > p {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 2px solid #d8f378;
+  border-radius: 0 5px 5px 0;
+  background: #ffffff0a;
+  color: #c4c6cb;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.favorite-comment > p span {
+  color: #d8f378;
+  white-space: nowrap;
+}
+
+.comment-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #08090bd9;
+}
+
+.comment-dialog {
+  position: relative;
+  width: min(100%, 480px);
+  max-height: min(90vh, 700px);
+  overflow: auto;
+  padding: 32px;
+  border: 1px solid #393c43;
+  border-radius: 12px;
+  background: #1b1d22;
+  box-shadow: 0 20px 70px #0009;
+}
+
+.comment-dialog h2 {
+  padding-right: 28px;
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.comment-visibility {
+  margin: 10px 0 22px;
+  color: #a4a7ae;
+  font-size: 12px;
+}
+
+.comment-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #ffffff26;
+  border-radius: 50%;
+  background: #ffffff0a;
+  font-size: 24px;
+}
+
+.comment-form {
+  display: grid;
+  gap: 9px;
+}
+
+.comment-form label {
+  margin-top: 6px;
+  color: #d5d7dc;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.comment-form select {
+  width: 100%;
+  border: 1px solid #393c43;
+  border-radius: 6px;
+  padding: 10px;
+  background: #101114;
+  color: #f7f7f8;
+}
+
+.comment-form textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #393c43;
+  border-radius: 6px;
+  padding: 10px;
+  background: #1b1d22;
+  color: #f7f7f8;
+  font: inherit;
+  font-size: 12px;
+}
+
+.comment-form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.comment-form-actions button {
+  padding: 8px 12px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 480px) {
+  .comment-dialog {
+    padding: 25px 20px;
+  }
+}
+
 .catalog-title {
   margin: 0;
   font-size: 30px;
