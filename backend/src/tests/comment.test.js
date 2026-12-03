@@ -56,6 +56,13 @@ beforeAll(async () => {
     for (const statement of commentMigration.split(';').filter((sql) => sql.trim())) {
         await prisma.$executeRawUnsafe(statement);
     }
+    const viewMigration = await readFile(
+        new URL('../../prisma/migrations/20261203130000_add_media_rating_average_view/migration.sql', import.meta.url),
+        'utf8',
+    );
+    for (const statement of viewMigration.split(';').filter((sql) => sql.trim())) {
+        await prisma.$executeRawUnsafe(statement);
+    }
     const legacy = await prisma.favorite.findFirst({ where: { userId: 100 } });
     expect(legacy.commentCreatedAt).toBe('2020-01-02T03:04:05.000Z');
     await prisma.favorite.deleteMany({ where: { userId: 100 } });

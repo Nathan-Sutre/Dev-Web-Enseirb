@@ -320,8 +320,8 @@ describe('navigation SeenFlix', () => {
     expect(wrapper.get('.account-links').isVisible()).toBe(false)
 
     await wrapper.get('.account-toggle').trigger('click')
-    await follow(wrapper.get('.account-links a[href="/mes-avis"]'))
-    expect(router.currentRoute.value.path).toBe('/mes-avis')
+    await follow(wrapper.get('.account-links a[href="/comments"]'))
+    expect(router.currentRoute.value.path).toBe('/comments')
     expect(wrapper.get('main h1').text()).toBe('Mes avis')
     expect(wrapper.get('.account-links').isVisible()).toBe(false)
 
@@ -340,11 +340,11 @@ describe('navigation SeenFlix', () => {
   })
 
   it('redirige les visiteurs vers la connexion et conserve la session après rechargement', async () => {
-    const { router, wrapper } = await openPage('/mes-avis')
+    const { router, wrapper } = await openPage('/comments')
     expect(router.currentRoute.value.path).toBe('/connexion')
 
     await follow(wrapper.get('main button'))
-    expect(router.currentRoute.value.path).toBe('/mes-avis')
+    expect(router.currentRoute.value.path).toBe('/comments')
 
     const reopened = await openPage('/profile')
     expect(reopened.router.currentRoute.value.path).toBe('/profile')
@@ -431,7 +431,7 @@ describe('navigation SeenFlix', () => {
       expect.stringMatching(/\/me\/favorites\/1\/comment$/),
       expect.objectContaining({ method: 'PUT' }),
     )
-    await router.push('/mes-avis')
+    await router.push('/comments')
     await flushPromises()
     expect(wrapper.get('.review-list').text()).toContain('Excellent')
     expect(wrapper.get('.review-list').text()).toContain('4/5')
@@ -458,7 +458,7 @@ describe('navigation SeenFlix', () => {
       { id: 2, tmdbId: 1, type: 'tv', comment: 'Série récente', rating: 5, commentCreatedAt: '2026-02-01T10:00:00.000Z' },
       { id: 3, tmdbId: 2, type: 'tv', comment: null },
     ]
-    const { wrapper } = await openPage('/mes-avis')
+    const { wrapper } = await openPage('/comments')
     const entries = wrapper.findAll('.review-list li')
     expect(entries).toHaveLength(2)
     expect(entries.map((entry) => entry.get('h2').text())).toEqual(['Breaking Bad', 'Interstellar'])
@@ -471,10 +471,10 @@ describe('navigation SeenFlix', () => {
 
   it('indique une liste d’avis vide et signale les erreurs de chargement', async () => {
     restoreSession()
-    const empty = await openPage('/mes-avis')
+    const empty = await openPage('/comments')
     expect(empty.wrapper.text()).toContain('Vous n’avez pas encore publié d’avis.')
     fetch.mockResolvedValue({ ok: false, status: 503 })
-    const failed = await openPage('/mes-avis')
+    const failed = await openPage('/comments')
     expect(failed.wrapper.findAll('[role="alert"]').some((alert) => alert.text().includes('503'))).toBe(true)
     expect(failed.wrapper.text()).not.toContain('Vous n’avez pas encore publié d’avis.')
   })
@@ -485,7 +485,7 @@ describe('navigation SeenFlix', () => {
       id: 1, tmdbId: 999, type: 'movie', comment: 'Avis conservé', rating: null,
       commentCreatedAt: '2026-01-01T10:00:00.000Z',
     }]
-    const { wrapper } = await openPage('/mes-avis')
+    const { wrapper } = await openPage('/comments')
     expect(wrapper.get('.review-list').text()).toContain('Avis conservé')
     expect(wrapper.get('.review-list').text()).toContain('Film n° 999')
     expect(wrapper.get('.review-list [role="alert"]').text()).toContain('Impossible de charger le titre')
@@ -505,7 +505,7 @@ describe('navigation SeenFlix', () => {
       }
       return originalFetch(url, options)
     })
-    const { wrapper } = await openPage('/mes-avis')
+    const { wrapper } = await openPage('/comments')
     expect(wrapper.get('.review-list').text()).toContain('Avis disponible')
     expect(wrapper.get('.review-list').text()).toContain('Chargement du titre')
     resolveMedia({ ok: false, status: 404 })

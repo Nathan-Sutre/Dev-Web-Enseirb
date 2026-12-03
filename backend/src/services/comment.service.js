@@ -17,15 +17,14 @@ export function findMediaComments(tmdbId, type) {
 
 export async function findMediaRatingAverage(tmdbId, type) {
     const [row] = await prisma.$queryRaw`
-        SELECT ROUND(AVG("rating"), 2) AS "average", COUNT("rating") AS "count"
-        FROM "Favorite"
-        WHERE "tmdbId" = ${tmdbId}
-          AND "type" = ${type}
-          AND "comment" IS NOT NULL
-          AND "rating" IS NOT NULL
+        SELECT "average", "count"
+        FROM "MediaRatingAverage"
+        WHERE "tmdbId" = ${tmdbId} AND "type" = ${type}
     `;
 
-    return { average: row.average ?? null, count: Number(row.count) };
+    return row
+        ? { average: row.average, count: Number(row.count) }
+        : { average: null, count: 0 };
 }
 
 export function findUserComments(userId) {

@@ -38,7 +38,7 @@ export function createAppRouter(pinia, history = createWebHistory(import.meta.en
         meta: { catalog: true },
       },
       { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true } },
-      { path: '/mes-avis', name: 'reviews', component: ReviewsView, meta: { requiresAuth: true } },
+      { path: '/comments', name: 'reviews', component: ReviewsView, meta: { requiresAuth: true } },
       {
         path: '/connexion',
         name: 'connexion',
