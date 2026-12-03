@@ -10,23 +10,24 @@ export function createAppRouter(pinia, history = createWebHistory(import.meta.en
   const router = createRouter({
     history,
     scrollBehavior(to, from, savedPosition) {
+      if (to.meta.mediaDetail && from.meta.catalog) return false
       return savedPosition ?? { top: 0 }
     },
     routes: [
       { path: '/', redirect: { name: 'home' } },
-      { path: '/home', name: 'home', component: HomeView },
+      { path: '/home', name: 'home', component: HomeView, meta: { catalog: true } },
       {
         path: '/films',
         children: [
-          { path: '', name: 'films', component: MediaCatalog, props: { title: 'Films' } },
-          { path: ':id', name: 'film-detail', component: MediaDetailView, props: true },
+          { path: '', name: 'films', component: MediaCatalog, props: { title: 'Films' }, meta: { catalog: true } },
+          { path: ':id', name: 'film-detail', component: MediaDetailView, props: true, meta: { mediaDetail: true } },
         ],
       },
       {
         path: '/series',
         children: [
-          { path: '', name: 'series', component: MediaCatalog, props: { title: 'Séries', isSeries: true } },
-          { path: ':id', name: 'serie-detail', component: MediaDetailView, props: (route) => ({ id: route.params.id, isSeries: true }) },
+          { path: '', name: 'series', component: MediaCatalog, props: { title: 'Séries', isSeries: true }, meta: { catalog: true } },
+          { path: ':id', name: 'serie-detail', component: MediaDetailView, props: (route) => ({ id: route.params.id, isSeries: true }), meta: { mediaDetail: true } },
         ],
       },
       {
@@ -34,6 +35,7 @@ export function createAppRouter(pinia, history = createWebHistory(import.meta.en
         name: 'favorite',
         component: MediaCatalog,
         props: { title: 'Ma liste', favoritesOnly: true, mixed: true },
+        meta: { catalog: true },
       },
       { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true } },
       { path: '/mes-avis', name: 'reviews', component: ReviewsView, meta: { requiresAuth: true } },

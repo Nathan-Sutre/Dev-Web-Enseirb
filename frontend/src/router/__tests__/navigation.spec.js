@@ -25,6 +25,8 @@ beforeEach(() => {
   savedFavorites = []
   savedComments = []
   sessionStorage.clear()
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn(async (url, options) => {
     const parsed = new URL(url)
@@ -84,9 +86,12 @@ beforeEach(() => {
       '/series/2': series[1],
     }[path]
     const paged = parsed.searchParams.has('page') && (path === '/films' || path === '/series')
-    const filtered = paged && parsed.searchParams.get('q')
-      ? data.filter((item) => (item.title || item.name).toLowerCase().includes(parsed.searchParams.get('q').toLowerCase()))
-      : data
+    const query = parsed.searchParams.get('q')
+    const genreId = Number(parsed.searchParams.get('genreId'))
+    const filtered = paged ? data.filter((item) =>
+      (!query || (item.title || item.name).toLowerCase().includes(query.toLowerCase())) &&
+      (!genreId || item.genre_ids?.includes(genreId)),
+    ) : data
     const offset = (Number(parsed.searchParams.get('page')) - 1) * 20
     return {
       ok: data !== undefined,
@@ -100,6 +105,8 @@ beforeEach(() => {
   }))
 })
 afterEach(() => {
+  delete HTMLDialogElement.prototype.showModal
+  delete HTMLDialogElement.prototype.close
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -143,8 +150,8 @@ describe('navigation SeenFlix', () => {
     fetch.mockImplementation((url) => new Promise((resolve) => {
       const path = new URL(url).pathname
       if (path === '/films') resolveMovies = resolve
-      else if (path === '/genres/series') resolve({ ok: true, json: async () => ({
-        genres: [{ id: 18, name: 'Drame' }, { id: 10765, name: 'Science-fiction' }],
+      else if (path.startsWith('/genres/')) resolve({ ok: true, json: async () => ({
+        genres: [{ id: 18, name: 'Drame' }, { id: path.endsWith('/films') ? 878 : 10765, name: 'Science-fiction' }],
       }) })
       else resolve({ ok: true, json: async () => ({ results: series, total_pages: 2 }) })
     }))
@@ -223,6 +230,38 @@ describe('navigation SeenFlix', () => {
       const parsed = new URL(url)
       return parsed.pathname === '/series' && parsed.searchParams.get('page') === '1' && parsed.searchParams.get('q') === 'Saga test 21'
     })).toBe(true)
+  })
+
+  it('remplit les pages filtrées par genre seul ou combiné à une recherche', async () => {
+    seriesCatalog = Array.from({ length: 83 }, (_, index) => ({
+      id: index + 1,
+      name: `Saga genre ${index + 1}`,
+      genre_ids: [index % 2 === 0 ? 18 : 10765],
+    }))
+    const { wrapper } = await openPage('/series')
+    const next = () => wrapper.get('[aria-label="Pagination"] button:last-child')
+    const titles = () => wrapper.findAll('.movie-card h3 a').map((link) => link.text())
+
+    const chooseGenre = (label) => follow(wrapper.findAll('[aria-label="Genres"] button')
+      .find((button) => button.text() === label))
+
+    await chooseGenre('Science-fiction')
+    await follow(next())
+    await chooseGenre('Drame')
+    expect(wrapper.get('[aria-label="Pagination"]').text()).toContain('Page 1 sur 3')
+    expect(titles()).toEqual(Array.from({ length: 18 }, (_, index) => `Saga genre ${index * 2 + 1}`))
+    await follow(next())
+    const secondPage = Array.from({ length: 18 }, (_, index) => `Saga genre ${index * 2 + 37}`)
+    expect(titles()).toEqual(secondPage)
+
+    await wrapper.get('input[type="search"]').setValue('Saga genre')
+    await flushPromises()
+    expect(wrapper.get('[aria-label="Pagination"]').text()).toContain('Page 1 sur 3')
+    expect(titles()).toHaveLength(18)
+    await follow(next())
+    expect(titles()).toEqual(secondPage)
+    await follow(next())
+    expect(titles()).toEqual(['Saga genre 73', 'Saga genre 75', 'Saga genre 77', 'Saga genre 79', 'Saga genre 81', 'Saga genre 83'])
   })
 
   it('combine les filtres du catalogue Découvrir et ouvre la bonne fiche de série', async () => {
@@ -319,8 +358,12 @@ describe('navigation SeenFlix', () => {
 
     await follow(wrapper.get('.hero a[href="/films/1"]'))
     expect(router.currentRoute.value.path).toBe('/films/1')
-    expect(wrapper.get('main h1').text()).toBe('Interstellar')
+    expect(wrapper.get('dialog[open] h1').text()).toBe('Interstellar')
     expect(wrapper.get('nav a[href="/films"]').classes()).toContain('router-link-active')
+    expect(wrapper.find('.movie-card').exists()).toBe(true)
+    await wrapper.get('dialog').trigger('cancel')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/home'))
+    expect(wrapper.find('dialog').exists()).toBe(false)
   })
 
   it('enregistre un favori hors catalogue et le recharge avec la session', async () => {
@@ -339,9 +382,9 @@ describe('navigation SeenFlix', () => {
     expect(wrapper.findAll('.movie-card')).toHaveLength(1)
     await follow(wrapper.get('.movie-card h3 a'))
     expect(router.currentRoute.value.path).toBe('/films/1')
-    expect(wrapper.get('main h1').text()).toBe('Interstellar')
+    expect(wrapper.get('dialog[open] h1').text()).toBe('Interstellar')
 
-    await wrapper.get('main button[aria-pressed="true"]').trigger('click')
+    await wrapper.get('dialog button[aria-pressed="true"]').trigger('click')
     await follow(wrapper.get('nav a[href="/favorite"]'))
     expect(savedFavorites).toEqual([])
     expect(wrapper.find('.movie-card').exists()).toBe(false)
@@ -506,7 +549,7 @@ describe('navigation SeenFlix', () => {
     const { router, wrapper } = await openPage('/home')
     await wrapper.get('button[aria-label="Ajouter Interstellar à ma liste"]').trigger('click')
     await follow(wrapper.get('.movie-card h3 a[href="/series/1"]'))
-    await wrapper.get('main button[aria-pressed="false"]').trigger('click')
+    await wrapper.get('dialog button[aria-pressed="false"]').trigger('click')
     await flushPromises()
     expect(savedFavorites.map(({ type }) => type)).toEqual(['movie', 'tv'])
     await follow(wrapper.get('nav a[href="/favorite"]'))
@@ -559,7 +602,7 @@ describe('navigation SeenFlix', () => {
     expect(router.currentRoute.value.path).toBe('/series')
     await follow(wrapper.get('.movie-card h3 a[href="/series/2"]'))
     expect(router.currentRoute.value.path).toBe('/series/2')
-    expect(wrapper.get('main h1').text()).toBe('Stranger Things')
+    expect(wrapper.get('dialog[open] h1').text()).toBe('Stranger Things')
 
     await router.push('/series/inconnue')
     await flushPromises()

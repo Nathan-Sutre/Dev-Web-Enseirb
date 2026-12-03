@@ -1,10 +1,30 @@
 <script setup>
-import { RouterLink, RouterView } from 'vue-router'
+import { ref, shallowRef, watch } from 'vue'
+import { RouterLink, RouterView, useRouter } from 'vue-router'
 import NavBar from './components/NavBar.vue'
 import SiteFooter from './components/SiteFooter.vue'
 import { useFavoritesStore } from './stores/favorites'
 
 const favorites = useFavoritesStore()
+const router = useRouter()
+const backgroundRoute = shallowRef(null)
+const detailDialog = ref(null)
+
+watch(router.currentRoute, (to, from) => {
+  if (backgroundRoute.value) {
+    detailDialog.value?.close()
+    favorites.showLoginNotice = false
+  }
+  backgroundRoute.value = to.meta.mediaDetail && from.meta.catalog ? from : null
+}, { flush: 'sync' })
+
+watch(detailDialog, (dialog) => {
+  dialog?.showModal()
+}, { flush: 'post' })
+
+function closeDetail() {
+  router.back()
+}
 </script>
 
 <template>
@@ -13,29 +33,78 @@ const favorites = useFavoritesStore()
 
     <main>
       <p v-if="favorites.error" role="alert">{{ favorites.error }}</p>
-      <RouterView v-slot="{ Component, route }">
+      <RouterView :route="backgroundRoute ?? undefined" v-slot="{ Component, route }">
         <component :is="Component" :key="route.name" />
       </RouterView>
+      <dialog
+        v-if="backgroundRoute"
+        ref="detailDialog"
+        class="detail-dialog"
+        aria-label="Fiche du film ou de la série"
+        @cancel.prevent="closeDetail"
+        @click.self="closeDetail"
+      >
+        <button class="close-detail" type="button" aria-label="Fermer la fiche" autofocus @click="closeDetail">×</button>
+        <RouterView v-slot="{ Component }">
+          <component :is="Component" in-dialog />
+        </RouterView>
+      </dialog>
     </main>
 
     <SiteFooter />
 
-    <aside v-if="favorites.showLoginNotice" class="login-notice" aria-label="Connexion requise">
-      <p role="alert">Connectez-vous pour ajouter des favoris.</p>
-      <RouterLink class="primary-button" :to="{ name: 'connexion' }" @click="favorites.showLoginNotice = false">
-        Se connecter
-      </RouterLink>
-      <button
-        class="close-notice"
-        type="button"
-        aria-label="Fermer le message"
-        @click="favorites.showLoginNotice = false"
-      >×</button>
-    </aside>
+    <Teleport :to="detailDialog" :disabled="!detailDialog">
+      <aside v-if="favorites.showLoginNotice" class="login-notice" aria-label="Connexion requise">
+        <p role="alert">Connectez-vous pour ajouter des favoris.</p>
+        <RouterLink class="primary-button" :to="{ name: 'connexion' }" @click="favorites.showLoginNotice = false">
+          Se connecter
+        </RouterLink>
+        <button
+          class="close-notice"
+          type="button"
+          aria-label="Fermer le message"
+          @click="favorites.showLoginNotice = false"
+        >×</button>
+      </aside>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
+.detail-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(900px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 48px 0 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #393c43;
+  border-radius: 14px;
+  background: #1b1d22;
+  color: inherit;
+}
+
+.detail-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+:global(html:has(.detail-dialog[open])) {
+  overflow: hidden;
+}
+
+.close-detail {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  background: #ffffff14;
+  font-size: 24px;
+}
+
 .login-notice {
   position: fixed;
   z-index: 20;

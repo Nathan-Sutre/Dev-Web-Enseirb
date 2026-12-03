@@ -9,6 +9,7 @@ const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace
 const props = defineProps({
   id: { type: String, required: true },
   isSeries: Boolean,
+  inDialog: Boolean,
 })
 
 const favorites = useFavoritesStore()
@@ -78,8 +79,8 @@ watch(() => [props.id, props.isSeries, auth.isLoggedIn], async ([id, isSeries, i
 </script>
 
 <template>
-  <section class="catalog detail-page" aria-labelledby="detail-title">
-    <RouterLink class="secondary-button" :to="{ name: isSeries ? 'series' : 'films' }">
+  <section class="catalog detail-page" :class="{ 'detail-in-dialog': inDialog }">
+    <RouterLink v-if="!inDialog" class="secondary-button" :to="{ name: isSeries ? 'series' : 'films' }">
       {{ isSeries ? '← Toutes les séries' : '← Tous les films' }}
     </RouterLink>
 
@@ -145,6 +146,21 @@ watch(() => [props.id, props.isSeries, auth.isLoggedIn], async ([id, isSeries, i
   width: 100%;
   aspect-ratio: 2 / 3;
   object-fit: cover;
+}
+
+.detail-in-dialog {
+  padding: 0;
+}
+
+.detail-in-dialog .media-detail {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.detail-in-dialog > p {
+  padding: 0 24px 24px;
 }
 
 .detail-content {

@@ -64,7 +64,7 @@ function getCached(path, normalize) {
   return cachedRequests.get(path)
 }
 
-function getGenres(type) {
+export function getGenres(type) {
   const path = type === 'series' ? '/genres/series' : '/genres/films'
   return getCached(path, (data) => {
     if (!Array.isArray(data?.genres) || data.genres.some((genre) =>
@@ -108,10 +108,11 @@ export async function getCatalog() {
   })
 }
 
-function getTmdbCatalogPage(isSeries, page, query) {
+function getTmdbCatalogPage(isSeries, page, query, genreId) {
   const path = isSeries ? '/series' : '/films'
   const type = isSeries ? 'series' : 'movie'
   const params = new URLSearchParams({ page: String(page), q: query })
+  if (genreId) params.set('genreId', String(genreId))
   return getCached(`${path}?${params}`, async (data) => {
     if (!Number.isSafeInteger(data?.total_pages) || data.total_pages < 0) {
       throw new Error('Le backend a renvoyé un nombre de pages invalide.')
@@ -120,6 +121,7 @@ function getTmdbCatalogPage(isSeries, page, query) {
       items: await normalizeList(data, type),
       totalPages: Math.min(data.total_pages, 500),
       totalResults: data.total_results,
+      results: data.results,
     }
   })
 }
@@ -129,19 +131,39 @@ export async function getCatalogPage(isSeries, page = 1, query = '') {
   return { items, totalPages }
 }
 
-export async function getDisplayCatalogPage(isSeries, page, query) {
+export async function getDisplayCatalogPage(isSeries, page, query, genreId, signal) {
   const pageSize = 18
   const tmdbPageSize = 20
   const start = (page - 1) * pageSize
+  if (query && genreId) {
+    const matches = []
+    let totalPages = 1
+    for (let tmdbPage = 1; tmdbPage <= totalPages; tmdbPage++) {
+      signal?.throwIfAborted()
+      const result = await getTmdbCatalogPage(isSeries, tmdbPage, query)
+      totalPages = result.totalPages
+      result.results.forEach((item, index) => {
+        if (item.genre_ids?.includes(genreId) || item.genres?.some((genre) => genre.id === genreId)) {
+          matches.push(result.items[index])
+        }
+      })
+    }
+
+    return {
+      items: matches.slice(start, start + pageSize),
+      totalPages: Math.ceil(matches.length / pageSize),
+    }
+  }
+
   const tmdbPage = Math.floor(start / tmdbPageSize) + 1
   const offset = start % tmdbPageSize
-  const first = await getTmdbCatalogPage(isSeries, tmdbPage, query)
+  const first = await getTmdbCatalogPage(isSeries, tmdbPage, query, genreId)
   const maxResults = first.totalPages * tmdbPageSize
   const totalResults = Math.min(first.totalResults ?? maxResults, maxResults)
   const items = first.items.slice(offset, offset + pageSize)
 
   if (offset + pageSize > tmdbPageSize && tmdbPage < first.totalPages) {
-    const next = await getTmdbCatalogPage(isSeries, tmdbPage + 1, query)
+    const next = await getTmdbCatalogPage(isSeries, tmdbPage + 1, query, genreId)
     items.push(...next.items.slice(0, offset + pageSize - tmdbPageSize))
   }
 
