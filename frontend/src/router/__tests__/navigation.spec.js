@@ -23,6 +23,8 @@ beforeEach(() => {
   seriesCatalog = series
   savedFavorites = []
   sessionStorage.clear()
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn(async (url, options) => {
     const parsed = new URL(url)
@@ -71,6 +73,8 @@ beforeEach(() => {
   }))
 })
 afterEach(() => {
+  delete HTMLDialogElement.prototype.showModal
+  delete HTMLDialogElement.prototype.close
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -290,8 +294,12 @@ describe('navigation SeenFlix', () => {
 
     await follow(wrapper.get('.hero a[href="/films/1"]'))
     expect(router.currentRoute.value.path).toBe('/films/1')
-    expect(wrapper.get('main h1').text()).toBe('Interstellar')
+    expect(wrapper.get('dialog[open] h1').text()).toBe('Interstellar')
     expect(wrapper.get('nav a[href="/films"]').classes()).toContain('router-link-active')
+    expect(wrapper.find('.movie-card').exists()).toBe(true)
+    await wrapper.get('dialog').trigger('cancel')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/home'))
+    expect(wrapper.find('dialog').exists()).toBe(false)
   })
 
   it('enregistre un favori hors catalogue et le recharge avec la session', async () => {
@@ -310,9 +318,9 @@ describe('navigation SeenFlix', () => {
     expect(wrapper.findAll('.movie-card')).toHaveLength(1)
     await follow(wrapper.get('.movie-card h3 a'))
     expect(router.currentRoute.value.path).toBe('/films/1')
-    expect(wrapper.get('main h1').text()).toBe('Interstellar')
+    expect(wrapper.get('dialog[open] h1').text()).toBe('Interstellar')
 
-    await wrapper.get('main button[aria-pressed="true"]').trigger('click')
+    await wrapper.get('dialog button[aria-pressed="true"]').trigger('click')
     await follow(wrapper.get('nav a[href="/favorite"]'))
     expect(savedFavorites).toEqual([])
     expect(wrapper.find('.movie-card').exists()).toBe(false)
@@ -324,7 +332,7 @@ describe('navigation SeenFlix', () => {
     const { router, wrapper } = await openPage('/home')
     await wrapper.get('button[aria-label="Ajouter Interstellar à ma liste"]').trigger('click')
     await follow(wrapper.get('.movie-card h3 a[href="/series/1"]'))
-    await wrapper.get('main button[aria-pressed="false"]').trigger('click')
+    await wrapper.get('dialog button[aria-pressed="false"]').trigger('click')
     await flushPromises()
     expect(savedFavorites.map(({ type }) => type)).toEqual(['movie', 'tv'])
     await follow(wrapper.get('nav a[href="/favorite"]'))
@@ -377,7 +385,7 @@ describe('navigation SeenFlix', () => {
     expect(router.currentRoute.value.path).toBe('/series')
     await follow(wrapper.get('.movie-card h3 a[href="/series/2"]'))
     expect(router.currentRoute.value.path).toBe('/series/2')
-    expect(wrapper.get('main h1').text()).toBe('Stranger Things')
+    expect(wrapper.get('dialog[open] h1').text()).toBe('Stranger Things')
 
     await router.push('/series/inconnue')
     await flushPromises()

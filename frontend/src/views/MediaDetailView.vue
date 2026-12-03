@@ -7,6 +7,7 @@ import { useFavoritesStore } from '../stores/favorites'
 const props = defineProps({
   id: { type: String, required: true },
   isSeries: Boolean,
+  inDialog: Boolean,
 })
 
 const favorites = useFavoritesStore()
@@ -32,8 +33,8 @@ watch(() => [props.id, props.isSeries], async (_, __, onCleanup) => {
 </script>
 
 <template>
-  <section class="catalog detail-page" aria-labelledby="detail-title">
-    <RouterLink class="secondary-button" :to="{ name: isSeries ? 'series' : 'films' }">
+  <section class="catalog detail-page" :class="{ 'detail-in-dialog': inDialog }">
+    <RouterLink v-if="!inDialog" class="secondary-button" :to="{ name: isSeries ? 'series' : 'films' }">
       {{ isSeries ? '← Toutes les séries' : '← Tous les films' }}
     </RouterLink>
 
@@ -79,6 +80,21 @@ watch(() => [props.id, props.isSeries], async (_, __, onCleanup) => {
   width: 100%;
   aspect-ratio: 2 / 3;
   object-fit: cover;
+}
+
+.detail-in-dialog {
+  padding: 0;
+}
+
+.detail-in-dialog .media-detail {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.detail-in-dialog > p {
+  padding: 0 24px 24px;
 }
 
 .detail-content {
