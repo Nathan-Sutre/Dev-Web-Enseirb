@@ -1,6 +1,4 @@
-
-import { registerUser, loginUser, logoutUser } from '../services/auth.service.js';
-import { refreshTokens } from '../services/auth.service.js';
+import { registerUser, loginUser, logoutUser, refreshTokens, changePassword, deleteUser } from '../services/auth.service.js';
 
 // Inscription d'un utilisateur
 export async function register(req, res) {
@@ -102,6 +100,52 @@ export async function logout(req, res) {
 
         return res.status(500).json({
             message: 'Une erreur est survenue lors de la déconnexion',
+        });
+    }
+}
+
+// Changement du mot de passe
+export async function changeUserPassword(req, res) {
+    try {
+        const { currentPassword, newPassword } = req.body;
+        if (!currentPassword || !newPassword) {
+            return res.status(400).json({
+                message: 'Mot de passe actuel et nouveau mot de passe obligatoires',
+            });
+        }
+        const result = await changePassword(
+            req.userId,
+            currentPassword,
+            newPassword
+        );
+        return res.status(200).json(result);
+    } catch (error) {
+        console.error('Erreur changement mot de passe :', error);
+        return res.status(error.status || 500).json({
+            message: error.status
+                ? error.message
+                : 'Une erreur est survenue lors du changement de mot de passe',
+        });
+    }
+}
+
+// Suppression du compte de l'utilisateur
+export async function deleteAccount(req, res) {
+    try {
+        const { password } = req.body;
+        if (!password) {
+            return res.status(400).json({
+                message: 'Mot de passe obligatoire',
+            });
+        }
+        const result = await deleteUser(req.userId, password);
+        return res.status(200).json(result);
+    } catch (error) {
+        console.error('Erreur suppression compte :', error);
+        return res.status(error.status || 500).json({
+            message: error.status
+                ? error.message
+                : 'Une erreur est survenue lors de la suppression du compte',
         });
     }
 }

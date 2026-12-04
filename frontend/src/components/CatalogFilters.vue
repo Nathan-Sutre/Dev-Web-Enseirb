@@ -75,6 +75,11 @@ const types = [
   width: 270px;
 }
 
+.search:focus-within {
+  border-color: #d8f378;
+  box-shadow: 0 0 0 2px #d8f37830;
+}
+
 .search > span {
   font-size: 25px;
   color: #91959d;
@@ -83,7 +88,9 @@ const types = [
 
 .search input {
   background: none;
-  border: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
   min-width: 0;
   width: 100%;
   color: #fff;

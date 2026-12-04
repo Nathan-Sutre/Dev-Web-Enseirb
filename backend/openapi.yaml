@@ -470,6 +470,47 @@ paths:
         '400':
           description: Refresh token manquant
 
+  /auth/password:
+    put:
+      summary: Modifier le mot de passe de l'utilisateur connecté
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: Mot de passe modifié avec succès
+        '400':
+          description: Mot de passe actuel ou nouveau mot de passe manquant, nouveau mot de passe trop court ou identique à l'ancien
+        '401':
+          description: Access token manquant, invalide ou expiré, ou mot de passe actuel incorrect
+        '404':
+          description: Utilisateur introuvable
+
+  /auth/account:
+    delete:
+      summary: Supprimer le compte de l'utilisateur connecté
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+      responses:
+        '200':
+          description: Compte supprimé avec succès
+        '400':
+          description: Mot de passe manquant
+        '401':
+          description: Access token manquant, invalide ou expiré, ou mot de passe incorrect
+        '404':
+          description: Utilisateur introuvable
 
 components:
   securitySchemes:
@@ -605,3 +646,24 @@ components:
           type: string
         refreshToken:
           type: string
+    ChangePasswordRequest:
+      type: object
+      required:
+        - currentPassword
+        - newPassword
+      properties:
+        currentPassword:
+          type: string
+          format: password
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+    DeleteAccountRequest:
+      type: object
+      required:
+        - password
+      properties:
+        password:
+          type: string
+          format: password

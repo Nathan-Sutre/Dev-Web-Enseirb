@@ -179,6 +179,45 @@ export const useAuthStore = defineStore('auth', () => {
     return response
   }
 
+  // Modification du mot de passe
+  async function changePassword(currentPassword, newPassword) {
+    return runRequest(async () => {
+      const response = await authenticatedFetch(`${apiUrl}/auth/password`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+        }),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.message || 'Impossible de modifier le mot de passe')
+      }
+      return data
+    })
+  }
+
+  // Suppression du compte utilisateur
+  async function deleteAccount(password) {
+    return runRequest(async () => {
+      const response = await authenticatedFetch(`${apiUrl}/auth/account`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ password }),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.message || 'Impossible de supprimer le compte')
+      }
+      return data
+    })
+  }
+
   return {
     user,
     accessToken,
@@ -190,5 +229,7 @@ export const useAuthStore = defineStore('auth', () => {
     logout,
     refreshAccessToken,
     authenticatedFetch,
+    changePassword,
+    deleteAccount,
   }
 })

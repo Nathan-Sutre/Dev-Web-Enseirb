@@ -1,4 +1,3 @@
-
 import prisma from '../config/prisma.js';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -171,4 +170,87 @@ export async function logoutUser(refreshToken) {
     });
 
     return result.count > 0;
+}
+
+// Modifier le mot de passe
+export async function changePassword(userId, currentPassword, newPassword) {
+    // Rechercher l'utilisateur connecté
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+    });
+    if (!user) {
+        const error = new Error('Utilisateur introuvable');
+        error.status = 404;
+        throw error;
+    }
+
+    // Vérifier l'ancien mot de passe
+    const passwordIsValid = await bcrypt.compare(
+        currentPassword,
+        user.passwordHash
+    );
+    if (!passwordIsValid) {
+        const error = new Error('Mot de passe actuel incorrect');
+        error.status = 401;
+        throw error;
+    }
+
+    // Vérifier la validité du nouveau mot de passe
+    if (newPassword.length < 8) {
+        const error = new Error('Le nouveau mot de passe doit contenir au moins 8 caractères');
+        error.status = 400;
+        throw error;
+    } else if (bcrypt.compareSync(newPassword, user.passwordHash)) {
+        const error = new Error('Le nouveau mot de passe doit être différent de l\'ancien');
+        error.status = 400;
+        throw error;
+    }
+
+    // Hacher le nouveau mot de passe
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+
+    // Modifier le mot de passe et révoquer les refresh tokens
+    await prisma.$transaction([
+        prisma.user.update({
+            where: { id: userId },
+            data: { passwordHash },
+        }),
+        prisma.refreshToken.deleteMany({
+            where: { userId },
+        }),
+    ]);
+
+    return { message: 'Mot de passe modifié avec succès' };
+}
+
+// Supprimer le compte utilisateur
+export async function deleteUser(userId, password) {
+    // Rechercher l'utilisateur connecté
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+    });
+    if (!user) {
+        const error = new Error('Utilisateur introuvable');
+        error.status = 404;
+        throw error;
+    }
+
+    // Vérifier le mot de passe avant suppression
+    const passwordIsValid = await bcrypt.compare(
+        password,
+        user.passwordHash
+    );
+    if (!passwordIsValid) {
+        const error = new Error('Mot de passe incorrect');
+        error.status = 401;
+        throw error;
+    }
+
+    // Supprimer l'utilisateur
+    // Les favoris et refresh tokens seront supprimés grâce à onDelete: Cascade
+    await prisma.user.delete({
+        where: { id: userId },
+    });
+
+    return { message: 'Compte supprimé avec succès' };
 }
