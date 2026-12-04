@@ -190,11 +190,16 @@ Cette commande est utilisée lors de l'initialisation d'une base ou du déploiem
 
 ### Vérifier l'état des migrations
 
+Depuis le dossier `backend`, utiliser le CLI Prisma 7 installé dans le projet :
+
 ```bash
 npx prisma migrate status
 ```
 
 Cette commande permet de vérifier que toutes les migrations enregistrées ont bien été appliquées.
+Depuis la racine du dépôt, se placer d'abord dans `backend` avec `cd backend`.
+Lancer `npx prisma` hors de ce dossier peut utiliser une autre version du CLI,
+notamment Prisma 8, incompatible avec ces commandes de migration Prisma 7.
 
 ## 6. Visualiser la base de données
 
@@ -248,6 +253,18 @@ npm run test:coverage
 | `npm run test:watch` | Exécute les tests en mode surveillance |
 | `npm run test:coverage` | Génère un rapport de couverture |
 
+### Couverture du backend
+
+Depuis la racine du dépôt, lance cette commande avec la même version de Node.js que celle utilisée pour installer les dépendances natives du backend.
+
+```bash
+npm --prefix backend run test:coverage
+```
+
+Le résumé s’affiche dans le terminal et le rapport détaillé se trouve dans `backend/coverage/index.html`.
+
+Si `better-sqlite3` signale un écart de `NODE_MODULE_VERSION`, vérifie la version active avec `node -v`. Sur une installation compilée avec Node.js 24.22.3, `nvm use 24.22.3` sélectionne la version correspondante avant de relancer les tests.
+
 ## 9. Fichiers à versionner sur Git
 
 Les fichiers suivants doivent être versionnés :
@@ -294,22 +311,25 @@ La base SQLite est alors initialisée automatiquement à partir des migrations v
 
 TMDB est un service externe, pas un routeur Express : les URL publiques du catalogue restent inchangées.
 
-Les tests d'intégration du catalogue utilisent le runner natif de Node.js et simulent les réponses TMDB :
+Les tests d’intégration du catalogue utilisent Vitest et simulent les réponses TMDB.
 
 ```bash
-node --test src/tests/catalog.test.js
+npm test -- src/tests/catalog.test.js
 ```
 
 ## 12. Commentaires des favoris
 
-Chaque favori peut avoir un seul commentaire privé, stocké dans `Favorite.comment`.
-Aucune migration supplémentaire n'est nécessaire.
+Chaque favori peut avoir un seul commentaire, stocké dans `Favorite.comment`.
+La date de publication est stockée dans `Favorite.commentCreatedAt` et reste inchangée lors d'une modification.
+Pour les commentaires antérieurs à cette date, la migration utilise la date d'ajout du favori comme approximation.
 
 Toutes les opérations nécessitent un access token dans `Authorization: Bearer <token>`.
 L'identifiant dans l'URL est celui du favori, pas celui du média TMDB.
 
 | Méthode | URL | Résultat |
 |---|---|---|
+| GET | `/me/favorites/reviews` | Avis de l'utilisateur, du plus récent au plus ancien |
+| GET | `/me/favorites/reviews/:type/:tmdbId` | Avis des membres pour un film ou une série |
 | GET | `/me/favorites/:id/comment` | `200` avec `{ "comment": "..." }` |
 | POST | `/me/favorites/:id/comment` | `201` avec le commentaire créé ; `409` s'il existe déjà |
 | PUT | `/me/favorites/:id/comment` | `200` avec le commentaire modifié |

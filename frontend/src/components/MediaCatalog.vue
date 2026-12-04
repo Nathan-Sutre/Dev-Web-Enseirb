@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import CatalogFilters from './CatalogFilters.vue'
-import { getCatalog, getDisplayCatalogPage, getMedia, getRandomMovies, getRandomSeries } from '../data/catalog'
+import { getCatalog, getDisplayCatalogPage, getGenres, getMedia, getRandomMovies, getRandomSeries } from '../data/catalog'
 import { useFavoritesStore } from '../stores/favorites'
 
 const props = defineProps({
@@ -17,6 +17,8 @@ const props = defineProps({
 const favorites = useFavoritesStore()
 const search = ref('')
 const genre = ref('Tous')
+const catalogGenres = ref(new Map())
+const genreError = ref('')
 const type = ref('all')
 const media = ref([])
 const loading = ref(true)
@@ -26,6 +28,12 @@ const isFilmCatalog = computed(() => !props.mixed && !props.isSeries)
 const filmQuery = computed(() => isFilmCatalog.value ? search.value.trim() : '')
 const isSerieCatalog = computed(() => !props.mixed && props.isSeries)
 const serieQuery = computed(() => isSerieCatalog.value ? search.value.trim() : '')
+
+const usesCatalogGenres = computed(() => !props.mixed && !props.favoritesOnly && props.showGenreFilter)
+const genreId = computed(() => {
+  if (!usesCatalogGenres.value || genre.value === 'Tous') return undefined
+  return [...catalogGenres.value].find(([, label]) => label === genre.value)?.[0]
+})
 
 const page = ref(1)
 const totalPages = ref(1)
@@ -38,7 +46,22 @@ watch(editingMedia, async (item) => {
   await nextTick()
   commentInput.value?.focus()
 })
-watch([filmQuery, serieQuery, () => props.isSeries], () => {
+watch([usesCatalogGenres, () => props.isSeries], async ([enabled, isSeries], previous, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  genre.value = 'Tous'
+  catalogGenres.value = new Map()
+  genreError.value = ''
+  if (!enabled) return
+
+  try {
+    const availableGenres = await getGenres(isSeries ? 'series' : 'movie')
+    if (active) catalogGenres.value = availableGenres
+  } catch (cause) {
+    if (active) genreError.value = cause.message
+  }
+}, { immediate: true })
+watch([filmQuery, serieQuery, genreId, () => props.isSeries], () => {
   page.value = 1
 })
 
@@ -50,10 +73,15 @@ watch([
   () => props.favoritesOnly ? favorites.ids : null,
   filmQuery,
   serieQuery,
+  genreId,
   page,
 ], async ([, , , favoritesOnly, favoriteIds], previous, onCleanup) => {
   let active = true
-  onCleanup(() => { active = false })
+  const controller = new AbortController()
+  onCleanup(() => {
+    active = false
+    controller.abort()
+  })
   error.value = ''
   loading.value = !favoritesOnly
   if (!favoritesOnly || !previous?.[3]) media.value = []
@@ -81,7 +109,9 @@ watch([
       }
     } else {
       const query = props.isSeries ? serieQuery.value : filmQuery.value
-      const result = await getDisplayCatalogPage(props.isSeries, page.value, query)
+      const result = await getDisplayCatalogPage(
+        props.isSeries, page.value, query, genreId.value, controller.signal,
+      )
 
       if (active) {
         media.value = result.items
@@ -98,7 +128,9 @@ function mediaGenres(item) {
   return item.genres.length ? item.genres : ['Genre non renseigné']
 }
 
-const genres = computed(() => ['Tous', ...new Set(media.value.flatMap(mediaGenres))])
+const genres = computed(() => ['Tous', ...new Set(
+  usesCatalogGenres.value ? catalogGenres.value.values() : media.value.flatMap(mediaGenres),
+)])
 const searchLabel = computed(() => {
   if (props.mixed) return 'Rechercher un titre'
   return props.isSeries ? 'Rechercher une série' : 'Rechercher un film'
@@ -108,12 +140,13 @@ const resultLabel = computed(() => {
   return props.isSeries ? 'série' : 'film'
 })
 const filteredMedia = computed(() => {
+  if (!props.mixed && !props.favoritesOnly) return media.value
+
   const query = search.value.trim().toLocaleLowerCase('fr')
   return media.value.filter((item) =>
-    (!props.showGenreFilter || genre.value === 'Tous' || mediaGenres(item).includes(genre.value)) && 
-    (isFilmCatalog.value || isSerieCatalog.value || item.title.toLocaleLowerCase('fr').includes(query)) &&
+    (!props.showGenreFilter || genre.value === 'Tous' || mediaGenres(item).includes(genre.value)) &&
+    item.title.toLocaleLowerCase('fr').includes(query) &&
     (!props.mixed || type.value === 'all' || item.type === type.value) &&
-    (genre.value === 'Tous' || mediaGenres(item).includes(genre.value)) &&
     (!props.favoritesOnly || favorites.has(item.id, item.type)),
   )
 })
@@ -183,6 +216,7 @@ function resetFilters() {
         {{ filteredMedia.length }} {{ resultLabel }}{{ filteredMedia.length > 1 ? 's' : '' }}
       </template>
     </CatalogFilters>
+    <p v-if="genreError && !error" role="status">Impossible de charger les filtres de genre.</p>
     <p v-if="loading || (favoritesOnly && favorites.loading)" role="status">
       {{ favoritesOnly ? 'Chargement des favoris…' : 'Chargement du catalogue…' }}
     </p>
@@ -206,7 +240,7 @@ function resetFilters() {
               @click="favorites.toggle(item.id, item.type)"
             >{{ favorites.has(item.id, item.type) ? '✓' : '+' }}</button>
             <button
-              v-if="favoritesOnly && favorites.getFavorite(item.id, item.type)"
+              v-if="favorites.getFavorite(item.id, item.type)"
               class="comment-button"
               :aria-label="favorites.getFavorite(item.id, item.type).comment ? `Modifier le commentaire pour ${item.title}` : `Ajouter un commentaire pour ${item.title}`"
               :aria-expanded="editingMedia?.id === item.id && editingMedia?.type === item.type"
@@ -221,14 +255,6 @@ function resetFilters() {
         </div>
         <h3><RouterLink :to="detailLocation(item)">{{ item.title }}</RouterLink></h3>
         <p class="movie-meta">{{ item.year }}<span>•</span>{{ mediaGenres(item).join(', ') }}</p>
-        <div v-if="favoritesOnly && favorites.getFavorite(item.id, item.type)" class="favorite-comment">
-          <p v-if="favorites.getFavorite(item.id, item.type).comment">
-            {{ favorites.getFavorite(item.id, item.type).comment }}
-            <span v-if="favorites.getFavorite(item.id, item.type).rating">
-              · {{ favorites.getFavorite(item.id, item.type).rating }}/5
-            </span>
-          </p>
-        </div>
       </article>
     </div>
     <div v-else class="empty-state">
@@ -340,27 +366,6 @@ function resetFilters() {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.8;
-}
-
-.favorite-comment {
-  margin-top: 12px;
-}
-
-.favorite-comment > p {
-  margin: 0;
-  padding: 10px 12px;
-  border-left: 2px solid #d8f378;
-  border-radius: 0 5px 5px 0;
-  background: #ffffff0a;
-  color: #c4c6cb;
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-
-.favorite-comment > p span {
-  color: #d8f378;
-  white-space: nowrap;
 }
 
 .comment-backdrop {

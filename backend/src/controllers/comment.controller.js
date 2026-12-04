@@ -1,6 +1,8 @@
 import {
     findComment,
     findMediaComments,
+    findMediaRatingAverage,
+    findUserComments,
     createComment,
     updateComment,
     deleteComment,
@@ -9,6 +11,15 @@ import {
 function favoriteId(req) {
     const id = Number(req.params.id);
     return /^\d+$/.test(req.params.id) && Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+function mediaParams(req) {
+    const tmdbId = Number(req.params.tmdbId);
+    if (!/^\d+$/.test(req.params.tmdbId) || !Number.isSafeInteger(tmdbId) || tmdbId <= 0 ||
+        !['movie', 'tv'].includes(req.params.type)) {
+        return null;
+    }
+    return { tmdbId, type: req.params.type };
 }
 
 export async function getComment(req, res) {
@@ -31,18 +42,42 @@ export async function getComment(req, res) {
 }
 
 export async function getMediaComments(req, res) {
-    const tmdbId = Number(req.params.tmdbId);
-    if (!/^\d+$/.test(req.params.tmdbId) || !Number.isSafeInteger(tmdbId) || tmdbId <= 0 ||
-        !['movie', 'tv'].includes(req.params.type)) {
+    const media = mediaParams(req);
+    if (!media) {
         return res.status(400).json({ message: 'Film ou série invalide' });
     }
 
     try {
-        const comments = await findMediaComments(tmdbId, req.params.type);
+        const comments = await findMediaComments(media.tmdbId, media.type);
         return res.status(200).json({ comments });
     } catch (error) {
         console.error(error);
         return res.status(500).json({ message: 'Impossible de charger les commentaires' });
+    }
+}
+
+export async function getUserComments(req, res) {
+    try {
+        const comments = await findUserComments(req.userId);
+        return res.status(200).json({ comments });
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({ message: 'Impossible de charger vos avis' });
+    }
+}
+
+export async function getMediaRatingAverage(req, res) {
+    const media = mediaParams(req);
+    if (!media) {
+        return res.status(400).json({ message: 'Film ou série invalide' });
+    }
+
+    try {
+        const rating = await findMediaRatingAverage(media.tmdbId, media.type);
+        return res.status(200).json(rating);
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({ message: 'Impossible de calculer la moyenne des avis' });
     }
 }
 

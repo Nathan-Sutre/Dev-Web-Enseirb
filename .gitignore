@@ -13,3 +13,6 @@ backend/generated/
 # package-lock.json
 package-lock.json
 backend/.env
+
+# Rapport Vitest
+backend/coverage/

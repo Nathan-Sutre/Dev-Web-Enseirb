@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test';
+import { afterAll, beforeAll, test, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import express from 'express';
 import catalogRoutes from '../routes/catalog.js';
@@ -19,7 +19,7 @@ function pageResults(items, page) {
     return page === 1 ? items : items.map((item) => ({ ...item, id: item.id + page * 1000 }));
 }
 
-before(async () => {
+beforeAll(async () => {
     globalThis.fetch = async (url, options) => {
         const parsed = new URL(url);
         if (parsed.hostname !== 'api.themoviedb.org') {
@@ -29,7 +29,8 @@ before(async () => {
             const isMovie = parsed.pathname.endsWith('/movie');
             const page = Number(parsed.searchParams.get('page'));
             const query = parsed.searchParams.get('query');
-            requests.push({ type: isMovie ? 'movie' : 'tv', page, ...(query ? { query } : {}) });
+            const genreId = parsed.searchParams.get('with_genres');
+            requests.push({ type: isMovie ? 'movie' : 'tv', page, ...(query ? { query } : {}), ...(genreId ? { genreId } : {}) });
             if (page > 1 && failPage) {
                 return Response.json({ status_message: 'Unavailable' }, { status: 503 });
             }
@@ -61,14 +62,16 @@ before(async () => {
 
     const app = express();
     app.use(catalogRoutes);
-    server = await new Promise((resolve) => {
+    server = await new Promise((resolve, reject) => {
         const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+        listening.once('error', reject);
     });
     baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
 
-after(async () => {
+afterAll(async () => {
     globalThis.fetch = originalFetch;
+    if (!server) return;
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
@@ -106,14 +109,17 @@ test('pagination et recherche sont transmises à TMDB et les paramètres invalid
         assert.equal(response.status, 200);
         assert.equal((await response.json()).page, 2);
         assert.deepEqual(requests, [{ type, page: 2, query: 'film test' }]);
-        for (const query of ['page=0', 'page=501', 'page=1.5', 'page%5Bx%5D=1', 'q%5Bx%5D=test']) {
+        requests = [];
+        assert.equal((await originalFetch(`${baseUrl}/${path}?page=2&genreId=18`)).status, 200);
+        assert.deepEqual(requests, [{ type, page: 2, genreId: '18' }]);
+        for (const query of ['genreId=0', 'genreId=18&genreId=35', 'page=0', 'page=501', 'page=1.5', 'page%5Bx%5D=1', 'q%5Bx%5D=test']) {
             assert.equal((await originalFetch(`${baseUrl}/${path}?${query}`)).status, 400);
         }
     }
 });
 
-test('dix tirages choisissent chacun une page et un élément', async (t) => {
-    t.mock.method(Math, 'random', () => 0.999);
+test('dix tirages choisissent chacun une page et un élément', async () => {
+    vi.spyOn(Math, 'random').mockImplementation(() => 0.999);
     for (const [path, type, page, available] of [
         ['films', 'movie', 3, movies],
         ['series', 'tv', 7, series],
@@ -126,15 +132,15 @@ test('dix tirages choisissent chacun une page et un élément', async (t) => {
     }
 });
 
-test('le catalogue choisit parmi le total des pages de films et de séries', async (t) => {
-    const random = t.mock.method(Math, 'random', () => 0.1);
+test('le catalogue choisit parmi le total des pages de films et de séries', async () => {
+    const random = vi.spyOn(Math, 'random').mockImplementation(() => 0.1);
     requests = [];
     const movie = await originalFetch(`${baseUrl}/catalog/random`);
     assert.equal(movie.status, 200);
     assert.deepEqual(await movie.json(), pageResults(movies, 2)[1]);
     assert.deepEqual(requests, [{ type: 'movie', page: 1 }, { type: 'tv', page: 1 }, { type: 'movie', page: 2 }]);
 
-    random.mock.mockImplementation(() => 0.9);
+    random.mockImplementation(() => 0.9);
     requests = [];
     const serie = await originalFetch(`${baseUrl}/catalog/random`);
     assert.equal(serie.status, 200);
@@ -142,8 +148,8 @@ test('le catalogue choisit parmi le total des pages de films et de séries', asy
     assert.deepEqual(requests, [{ type: 'movie', page: 1 }, { type: 'tv', page: 1 }, { type: 'tv', page: 7 }]);
 });
 
-test('les tirages respectent la limite TMDB de 500 pages', async (t) => {
-    t.mock.method(Math, 'random', () => 0.999);
+test('les tirages respectent la limite TMDB de 500 pages', async () => {
+    vi.spyOn(Math, 'random').mockImplementation(() => 0.999);
     moviePages = 10000;
     requests = [];
     try {
@@ -156,8 +162,8 @@ test('les tirages respectent la limite TMDB de 500 pages', async (t) => {
     }
 });
 
-test('la première page est réutilisée et une catégorie vide reste exclue', async (t) => {
-    t.mock.method(Math, 'random', () => 0);
+test('la première page est réutilisée et une catégorie vide reste exclue', async () => {
+    vi.spyOn(Math, 'random').mockImplementation(() => 0);
     requests = [];
     const films = await originalFetch(`${baseUrl}/films/random/10`);
     assert.equal(films.status, 200);
@@ -189,8 +195,8 @@ test('une catégorie ou un catalogue vide renvoie 404', async () => {
     }
 });
 
-test('une erreur ou une page vide sur un tirage renvoie 502', async (t) => {
-    t.mock.method(Math, 'random', () => 0.999);
+test('une erreur ou une page vide sur un tirage renvoie 502', async () => {
+    vi.spyOn(Math, 'random').mockImplementation(() => 0.999);
     try {
         failPage = true;
         assert.equal((await originalFetch(`${baseUrl}/films/random/10`)).status, 502);

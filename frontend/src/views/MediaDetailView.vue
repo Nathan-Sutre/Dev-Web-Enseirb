@@ -9,6 +9,7 @@ const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace
 const props = defineProps({
   id: { type: String, required: true },
   isSeries: Boolean,
+  inDialog: Boolean,
 })
 
 const favorites = useFavoritesStore()
@@ -19,23 +20,34 @@ const error = ref('')
 const reviews = ref([])
 const reviewsLoading = ref(false)
 const reviewsError = ref('')
+const ratingAverage = ref(null)
 
 async function loadReviews(id, isSeries, active) {
   try {
     const type = isSeries ? 'tv' : 'movie'
-    const response = await auth.authenticatedFetch(
-      `${apiUrl}/me/favorites/reviews/${type}/${encodeURIComponent(id)}`,
-      { cache: 'no-store' },
-    )
-    if (!response.ok) {
-      throw new Error(`Impossible de charger les commentaires (HTTP ${response.status}).`)
+    const reviewsUrl = `${apiUrl}/me/favorites/reviews/${type}/${encodeURIComponent(id)}`
+    const [reviewsResponse, averageResponse] = await Promise.all([
+      auth.authenticatedFetch(reviewsUrl, { cache: 'no-store' }),
+      auth.authenticatedFetch(`${reviewsUrl}/average`, { cache: 'no-store' }),
+    ])
+    if (!reviewsResponse.ok) {
+      throw new Error(`Impossible de charger les commentaires (HTTP ${reviewsResponse.status}).`)
+    }
+    if (!averageResponse.ok) {
+      throw new Error(`Impossible de charger la moyenne des avis (HTTP ${averageResponse.status}).`)
     }
 
-    const data = await response.json()
+    const [data, average] = await Promise.all([reviewsResponse.json(), averageResponse.json()])
     if (!Array.isArray(data?.comments)) {
       throw new Error('Le serveur a renvoyé une liste de commentaires invalide.')
     }
-    if (active) reviews.value = data.comments
+    if (!Number.isSafeInteger(average?.count) || !(average.average === null || Number.isFinite(average.average))) {
+      throw new Error('Le serveur a renvoyé une moyenne des avis invalide.')
+    }
+    if (active) {
+      reviews.value = data.comments
+      ratingAverage.value = average
+    }
   } catch (cause) {
     if (active) reviewsError.value = cause.message
   } finally {
@@ -50,6 +62,7 @@ watch(() => [props.id, props.isSeries, auth.isLoggedIn], async ([id, isSeries, i
   error.value = ''
   item.value = null
   reviews.value = []
+  ratingAverage.value = null
   reviewsError.value = ''
   reviewsLoading.value = isLoggedIn
   if (isLoggedIn) void loadReviews(id, isSeries, active)
@@ -66,8 +79,8 @@ watch(() => [props.id, props.isSeries, auth.isLoggedIn], async ([id, isSeries, i
 </script>
 
 <template>
-  <section class="catalog detail-page" aria-labelledby="detail-title">
-    <RouterLink class="secondary-button" :to="{ name: isSeries ? 'series' : 'films' }">
+  <section class="catalog detail-page" :class="{ 'detail-in-dialog': inDialog }">
+    <RouterLink v-if="!inDialog" class="secondary-button" :to="{ name: isSeries ? 'series' : 'films' }">
       {{ isSeries ? '← Toutes les séries' : '← Tous les films' }}
     </RouterLink>
 
@@ -89,6 +102,9 @@ watch(() => [props.id, props.isSeries, auth.isLoggedIn], async ([id, isSeries, i
       </div>
       <section class="reviews-section" aria-labelledby="reviews-title">
         <h2 id="reviews-title">Commentaires des membres</h2>
+        <p v-if="ratingAverage?.count" class="rating-average">
+          Moyenne : ★ {{ ratingAverage.average.toFixed(1) }}/5 ({{ ratingAverage.count }} avis noté{{ ratingAverage.count > 1 ? 's' : '' }})
+        </p>
         <p v-if="!auth.isLoggedIn">
           <RouterLink :to="{ name: 'connexion' }">Connectez-vous pour consulter les commentaires.</RouterLink>
         </p>
@@ -132,6 +148,21 @@ watch(() => [props.id, props.isSeries, auth.isLoggedIn], async ([id, isSeries, i
   object-fit: cover;
 }
 
+.detail-in-dialog {
+  padding: 0;
+}
+
+.detail-in-dialog .media-detail {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.detail-in-dialog > p {
+  padding: 0 24px 24px;
+}
+
 .detail-content {
   align-self: center;
   padding: clamp(24px, 4vw, 42px);
@@ -162,6 +193,13 @@ watch(() => [props.id, props.isSeries, auth.isLoggedIn], async ([id, isSeries, i
 .reviews-section a {
   color: #d8f378;
   text-decoration: underline;
+}
+
+.reviews-section .rating-average {
+  margin: -8px 0 18px;
+  color: #d8f378;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .review-list {
