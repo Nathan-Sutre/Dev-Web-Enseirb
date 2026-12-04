@@ -5,8 +5,6 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../../App.vue'
 import { createAppRouter } from '../index'
 
-enableAutoUnmount(afterEach)
-
 const movie = {
   id: 1, title: 'Interstellar', release_date: '2014-11-05',
   genre_ids: [878, 18], vote_average: 8.7, poster_path: '/poster.jpg',
@@ -31,6 +29,20 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url, options) => {
     const parsed = new URL(url)
     const path = parsed.pathname
+    if (path === '/auth/login') {
+      const { email, password } = JSON.parse(options.body)
+      if (options.method !== 'POST' || email !== 'test@example.com' || password !== 'mot-de-passe-test') {
+        return { ok: false, status: 401, json: async () => ({ message: 'Identifiants incorrects' }) }
+      }
+      return { ok: true, json: async () => ({
+        accessToken: 'test-access-token',
+        refreshToken: 'test-refresh-token',
+      }) }
+    }
+    if (path === '/auth/logout' && options.method === 'POST' &&
+        options.headers['x-refresh-token'] === 'test-refresh-token') {
+      return { ok: true, status: 200 }
+    }
     if (path.startsWith('/me/favorites')) {
       if (options.headers.Authorization !== 'Bearer test-access-token') {
         return { ok: false, status: 401 }
@@ -111,6 +123,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+enableAutoUnmount(afterEach)
+
 function restoreSession() {
   sessionStorage.setItem('seenflix:access-token', 'test-access-token')
   sessionStorage.setItem('seenflix:user', JSON.stringify({ email: 'test@example.com' }))
@@ -123,6 +137,13 @@ async function openPage(path) {
   const wrapper = mount(App, { global: { plugins: [pinia, router] } })
   await flushPromises()
   return { router, wrapper }
+}
+
+async function submitLogin(wrapper) {
+  await wrapper.get('input[name="email"]').setValue('test@example.com')
+  await wrapper.get('input[name="password"]').setValue('mot-de-passe-test')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
 }
 
 async function follow(link) {
@@ -271,17 +292,20 @@ describe('navigation SeenFlix', () => {
     expect(titles()).toEqual(['Saga genre 73', 'Saga genre 75', 'Saga genre 77', 'Saga genre 79', 'Saga genre 81', 'Saga genre 83'])
   })
 
-  it('combine les filtres du catalogue Découvrir et ouvre la bonne fiche de série', async () => {
+  it('combine le type et la recherche dans Découvrir et ouvre la bonne fiche de série', async () => {
     const { router, wrapper } = await openPage('/home')
     expect(wrapper.get('.movie-card h3 a[href="/films/1"]').text()).toBe('Interstellar')
     expect(wrapper.get('.movie-card h3 a[href="/series/1"]').text()).toBe('Breaking Bad')
 
     const buttons = wrapper.findAll('.catalog-toolbar button')
     await buttons.find((button) => button.text() === 'Série').trigger('click')
-    await buttons.find((button) => button.text() === 'Science-fiction').trigger('click')
-    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Stranger Things'])
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual([
+      'Breaking Bad', 'Stranger Things',
+    ])
 
     const search = wrapper.get('.catalog input[type="search"]')
+    await search.setValue('Stranger')
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Stranger Things'])
     await search.setValue('Interstellar')
     expect(wrapper.find('.movie-card').exists()).toBe(false)
     await wrapper.get('.empty-state button').trigger('click')
@@ -292,16 +316,18 @@ describe('navigation SeenFlix', () => {
     expect(router.currentRoute.value.path).toBe('/series/1')
   })
 
-  it('affiche et filtre les genres secondaires des titres et de leurs fiches', async () => {
-    const { wrapper } = await openPage('/home')
+  it('filtre les films par genre secondaire et affiche ce genre dans leur fiche', async () => {
+    const { wrapper } = await openPage('/films')
     expect(wrapper.get('.movie-card:has(a[href="/films/1"]) .movie-meta').text())
       .toContain('Science-fiction, Drame')
 
     const drama = wrapper.findAll('[aria-label="Genres"] button').find((button) => button.text() === 'Drame')
-    await drama.trigger('click')
-    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual([
-      'Interstellar', 'Breaking Bad',
-    ])
+    await follow(drama)
+    expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(['Interstellar'])
+    expect(fetch.mock.calls.some(([url]) => {
+      const request = new URL(url)
+      return request.pathname === '/films' && request.searchParams.get('genreId') === '18'
+    })).toBe(true)
 
     await follow(wrapper.get('.movie-card h3 a[href="/films/1"]'))
     expect(wrapper.get('.detail-content .movie-meta').text()).toContain('Science-fiction, Drame')
@@ -309,16 +335,17 @@ describe('navigation SeenFlix', () => {
 
   it('ouvre le formulaire de connexion en gardant une seule barre de navigation', async () => {
     const { router, wrapper } = await openPage('/home')
-    expect(wrapper.get('.auth-buttons button[disabled]').text()).toBe("S'inscrire")
+    expect(wrapper.get('.auth-buttons a[href="/inscription"]').text()).toBe("S'inscrire")
     expect(wrapper.find('.account-toggle').exists()).toBe(false)
 
     await follow(wrapper.get('.auth-buttons a[href="/connexion"]'))
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/connexion'))
     await flushPromises()
 
-    await follow(wrapper.get('main button'))
+    await submitLogin(wrapper)
     expect(router.currentRoute.value.path).toBe('/profile')
-    expect(wrapper.get('main').text()).toContain('Compte de démonstration')
+    expect(wrapper.get('main').text()).toContain('test@example.com')
+    expect(wrapper.findAll('header.site-header')).toHaveLength(1)
     expect(wrapper.find('.auth-buttons a[href="/connexion"]').exists()).toBe(false)
 
     await wrapper.get('.account-toggle').trigger('click')
@@ -338,6 +365,10 @@ describe('navigation SeenFlix', () => {
 
     await wrapper.get('.account-toggle').trigger('click')
     await follow(wrapper.get('.account-links button'))
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/auth\/logout$/),
+      { method: 'POST', headers: { 'x-refresh-token': 'test-refresh-token' } },
+    )
     expect(router.currentRoute.value.path).toBe('/home')
     expect(wrapper.find('.auth-buttons a[href="/connexion"]').exists()).toBe(true)
     expect(wrapper.find('.account-toggle').exists()).toBe(false)
@@ -350,12 +381,12 @@ describe('navigation SeenFlix', () => {
     const { router, wrapper } = await openPage('/comments')
     expect(router.currentRoute.value.path).toBe('/connexion')
 
-    await follow(wrapper.get('main button'))
+    await submitLogin(wrapper)
     expect(router.currentRoute.value.path).toBe('/comments')
 
     const reopened = await openPage('/profile')
     expect(reopened.router.currentRoute.value.path).toBe('/profile')
-    expect(reopened.wrapper.get('main').text()).toContain('Compte de démonstration')
+    expect(reopened.wrapper.get('main').text()).toContain('test@example.com')
   })
 
   it('redirige la racine vers l’accueil et ouvre la fiche du film en vedette', async () => {

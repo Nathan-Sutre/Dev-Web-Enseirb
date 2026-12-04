@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import prisma from '../config/prisma.js';
 import authRoutes from '../routes/auth.js';
 import favoritesRoutes from '../routes/favorites.js';
@@ -55,6 +55,8 @@ afterAll(async () => {
     }
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 function request(path, { method = 'GET', body, token, refreshToken } = {}) {
     return fetch(baseUrl + path, {
         method,
@@ -96,9 +98,9 @@ test('inscrit un compte, hache le mot de passe et refuse les identifiants incorr
     expect(denied.status).toBe(401);
 
     const { accessToken } = await login(email);
-    const profile = await request('/auth/me', { token: accessToken });
-    expect(profile.status).toBe(200);
-    expect(await profile.json()).toMatchObject({ userId: user.id });
+    const favorites = await request('/me/favorites', { token: accessToken });
+    expect(favorites.status).toBe(200);
+    expect(await favorites.json()).toEqual([]);
 });
 
 test('renouvelle une session et révoque le jeton de renouvellement à la déconnexion', async () => {
@@ -115,7 +117,7 @@ test('renouvelle une session et révoque le jeton de renouvellement à la décon
     const renewed = await refreshed.json();
     expect(renewed.refreshToken).not.toBe(refreshToken);
     expect((await request('/auth/refresh', { method: 'POST', refreshToken })).status).toBe(401);
-    expect((await request('/auth/me', { token: renewed.accessToken })).status).toBe(200);
+    expect((await request('/me/favorites', { token: renewed.accessToken })).status).toBe(200);
 
     const logout = await request('/auth/logout', { method: 'POST', refreshToken: renewed.refreshToken });
     expect(logout.status).toBe(200);
@@ -123,10 +125,10 @@ test('renouvelle une session et révoque le jeton de renouvellement à la décon
 });
 
 test('isole les favoris par compte et distingue un film d’une série de même identifiant', async () => {
-    const owner = await createAccount('proprietaire@example.test');
-    const other = await createAccount('autre@example.test');
-    const ownerToken = jwt.sign({ userId: owner.id }, process.env.JWT_ACCESS_SECRET);
-    const otherToken = jwt.sign({ userId: other.id }, process.env.JWT_ACCESS_SECRET);
+    await createAccount('proprietaire@example.test');
+    await createAccount('autre@example.test');
+    const { accessToken: ownerToken } = await login('proprietaire@example.test');
+    const { accessToken: otherToken } = await login('autre@example.test');
     const path = '/me/favorites';
 
     expect((await request(path)).status).toBe(401);
@@ -148,4 +150,41 @@ test('isole les favoris par compte et distingue un film d’une série de même 
     expect(await (await request(path, { token: ownerToken })).json()).toMatchObject([
         { tmdbId: 42, type: 'tv' },
     ]);
+});
+
+test('modifie le mot de passe puis supprime le compte et ses favoris', async () => {
+    const email = 'cycle-compte@example.test';
+    const newPassword = 'nouveau-mot-de-passe';
+    await createAccount(email);
+    const { accessToken, refreshToken } = await login(email);
+
+    const change = await request('/auth/password', {
+        method: 'PUT', token: accessToken, body: { currentPassword: password, newPassword },
+    });
+    expect(change.status).toBe(200);
+    expect((await request('/auth/refresh', { method: 'POST', refreshToken })).status).toBe(401);
+
+    const connect = (password) => request('/auth/login', { method: 'POST', body: { email, password } });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await connect(password)).status).toBe(401);
+    const signedIn = await connect(newPassword);
+    expect(signedIn.status).toBe(200);
+    const tokens = await signedIn.json();
+
+    const added = await request('/me/favorites', {
+        method: 'POST', token: tokens.accessToken, body: { tmdbId: 42, type: 'movie' },
+    });
+    expect(added.status).toBe(201);
+    const favorite = await added.json();
+
+    const removeAccount = (password) => request('/auth/account', {
+        method: 'DELETE', token: tokens.accessToken, body: { password },
+    });
+    expect((await removeAccount(password)).status).toBe(401);
+    expect((await removeAccount(newPassword)).status).toBe(200);
+    expect((await connect(newPassword)).status).toBe(401);
+    expect((await request('/auth/refresh', {
+        method: 'POST', refreshToken: tokens.refreshToken,
+    })).status).toBe(401);
+    expect(await prisma.favorite.findUnique({ where: { id: favorite.id } })).toBeNull();
 });
