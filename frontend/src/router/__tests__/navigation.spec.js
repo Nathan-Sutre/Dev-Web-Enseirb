@@ -8,7 +8,7 @@ import { createAppRouter } from '../index'
 const movie = {
   id: 1, title: 'Interstellar', release_date: '2014-11-05',
   genre_ids: [878, 18], vote_average: 8.7, poster_path: '/poster.jpg',
-  overview: 'Une expédition spatiale.',
+  backdrop_path: '/backdrop.jpg', overview: 'Une expédition spatiale.',
 }
 const series = [
   { id: 1, name: 'Breaking Bad', first_air_date: '2008-01-20', genre_ids: [18] },
@@ -209,6 +209,14 @@ describe('navigation SeenFlix', () => {
     expect(wrapper.get('.hero-label').text()).toBe(featured)
     expect(wrapper.findAll('.movie-card h3 a').map((link) => link.text())).toEqual(cards)
     expect(randomCalls()).toHaveLength(3)
+  })
+
+  it('affiche le texte d’introduction sur l’image du titre aléatoire', async () => {
+    const { wrapper } = await openPage('/connexion')
+
+    expect(wrapper.get('.auth-intro h1').text()).toBe('Au-delà des étoiles.Au cœur du cinéma.')
+    expect(wrapper.get('.auth-intro').text()).toContain('Des histoires qui vous transportent.')
+    expect(wrapper.get('.auth-intro').attributes('style')).toContain('backdrop.jpg')
   })
 
   it('ne recharge pas les listes de films et de séries quand on y revient', async () => {

@@ -1,16 +1,31 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { getRandomMedia } from '../data/catalog'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 
+const discovery = ref(null)
+const discoveryError = ref('')
+const discoveryLoading = ref(true)
+const discoveryImage = computed(() => discovery.value?.backdrop || discovery.value?.poster)
 const inscription = ref(route.name === 'inscription')
 const email = ref('')
 const password = ref('')
 const message = ref('')
+
+onMounted(async () => {
+  try {
+    discovery.value = await getRandomMedia()
+  } catch (error) {
+    discoveryError.value = error.message
+  } finally {
+    discoveryLoading.value = false
+  }
+})
 
 function changerMode() {
   inscription.value = !inscription.value
@@ -47,10 +62,17 @@ async function envoyer() {
 
 <template>
   <div class="auth-layout">
-    <section class="auth-intro">
-      <p class="eyebrow">VOTRE PROCHAINE SÉANCE COMMENCE ICI</p>
-      <h1>De grandes histoires.<br>Un espace à vous<span>.</span></h1>
-      <p>Retrouvez vos films préférés et gardez vos prochaines découvertes à portée de main.</p>
+    <section
+      class="auth-intro"
+      :style="discoveryImage ? { '--auth-image': `url(https://image.tmdb.org/t/p/original/${discoveryImage})` } : {}"
+    >
+      <p v-if="discoveryLoading" role="status">Chargement du titre à découvrir…</p>
+      <p v-else-if="discoveryError" role="alert">{{ discoveryError }}</p>
+      <template v-else>
+        <p class="eyebrow">VOTRE PROCHAINE SÉANCE COMMENCE ICI</p>
+        <h1>Au-delà des étoiles.<br>Au cœur du cinéma.</h1>
+        <p>Des histoires qui vous transportent. Des films qui restent.<br>Découvrez votre prochaine grande émotion.</p>
+      </template>
       <span class="auth-signature">LE CINÉMA, TOUT SIMPLEMENT.</span>
     </section>
 
@@ -110,7 +132,7 @@ async function envoyer() {
   align-self: stretch;
   padding: 60px 10%;
   background: linear-gradient(0deg, #101114ed, #10111488),
-    url('https://image.tmdb.org/t/p/original/xJHokMbljvjADYdit5fK5VQsXEG.jpg') center / cover;
+    var(--auth-image, none) center / cover;
 }
 
 .auth-intro .eyebrow, .auth-intro h1 span {
